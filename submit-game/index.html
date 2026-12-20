@@ -1,0 +1,132 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Submit a Game | KASHI ARCADE</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../supabase-config.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090b12;color:#fff;font-family:Arial,sans-serif;padding:25px 16px}
+main{max-width:520px;margin:35px auto;background:#141824;padding:25px;border:1px solid #293044;border-radius:18px}
+h1{margin-top:0;font-size:28px}
+p{color:#aab2c5;line-height:1.5}
+label{display:block;margin:18px 0 8px;font-weight:bold}
+input,textarea{width:100%;padding:13px;border-radius:9px;border:1px solid #343c50;background:#0c101a;color:white}
+textarea{min-height:100px;resize:vertical}
+button{width:100%;padding:15px;border:0;border-radius:9px;background:#8b5cf6;color:white;font-weight:bold;font-size:16px;margin-top:22px}
+button:disabled{opacity:.5}
+#message{margin-top:18px;line-height:1.5}
+a{color:#a78bfa}
+</style>
+</head>
+<body>
+<main>
+<h1>Submit your game</h1>
+<p>Share your browser game with the KASHI ARCADE community. Every submission is reviewed before approval.</p>
+
+<form id="gameForm">
+<label>Game title</label>
+<input id="title" maxlength="100" required>
+
+<label>Description</label>
+<textarea id="description" maxlength="1000" required></textarea>
+
+<label>Your name</label>
+<input id="name" maxlength="80" required>
+
+<label>Game file (.html or .zip, max 10 MB)</label>
+<input id="game" type="file" accept=".html,.zip" required>
+
+<label>Game thumbnail (image, max 5 MB)</label>
+<input id="thumbnail" type="file" accept="image/png,image/jpeg,image/webp" required>
+
+<button id="submit" type="submit">Submit game</button>
+</form>
+<div id="message" role="status"></div>
+<p><a href="../">← Back to KASHI ARCADE</a></p>
+</main>
+
+<script>
+const client = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY
+);
+
+const form = document.getElementById("gameForm");
+const message = document.getElementById("message");
+const button = document.getElementById("submit");
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  const title = document.getElementById("title").value.trim();
+  const description = document.getElementById("description").value.trim();
+  const name = document.getElementById("name").value.trim();
+  const game = document.getElementById("game").files[0];
+  const thumbnail = document.getElementById("thumbnail").files[0];
+
+  const validGame = /\.(html|zip)$/i.test(game?.name || "");
+  const validThumbnail = ["image/png","image/jpeg","image/webp"].includes(thumbnail?.type);
+
+  if (!title || !description || !name || !game || !thumbnail) {
+    message.textContent = "Please complete every field.";
+    return;
+  }
+
+  if (!validGame || game.size > 10 * 1024 * 1024) {
+    message.textContent = "Choose an HTML or ZIP game file up to 10 MB.";
+    return;
+  }
+
+  if (!validThumbnail || thumbnail.size > 5 * 1024 * 1024) {
+    message.textContent = "Choose a PNG, JPG or WebP thumbnail up to 5 MB.";
+    return;
+  }
+
+  button.disabled = true;
+  message.textContent = "Uploading your game...";
+
+  const id = crypto.randomUUID();
+  const gamePath = id + "/" + game.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const imagePath = id + "/" + thumbnail.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+
+  try {
+    const gameUpload = await client.storage
+      .from("game-files")
+      .upload(gamePath, game, { upsert: false });
+
+    if (gameUpload.error) throw gameUpload.error;
+
+    const imageUpload = await client.storage
+      .from("game-thumbnails")
+      .upload(imagePath, thumbnail, { upsert: false });
+
+    if (imageUpload.error) throw imageUpload.error;
+
+    const result = await client
+      .from("game_submissions")
+      .insert({
+        title,
+        description,
+        game_file_path: gamePath,
+        thumbnail_path: imagePath,
+        submitted_by: name,
+        status: "pending"
+      });
+
+    if (result.error) throw result.error;
+
+    message.textContent = "Game submitted successfully! It is waiting for admin review.";
+    form.reset();
+  } catch (error) {
+    message.textContent = "Submission failed: " + (error.message || "Please try again.");
+  } finally {
+    button.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
