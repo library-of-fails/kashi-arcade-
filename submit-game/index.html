@@ -7,6 +7,7 @@
 <title>Submit a Game | KASHI ARCADE</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../supabase-config.js"></script>
+<script src="../arcade-auth.js"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#090b12;color:#fff;font-family:Arial,sans-serif;padding:25px 16px}
@@ -25,7 +26,7 @@ a{color:#a78bfa}
 <body>
 <main>
 <h1>Submit your game</h1>
-<p>Share your browser game with the KASHI ARCADE community. Every submission is reviewed before approval.</p>
+<p>Share your browser game with the KASHI ARCADE community. Every submission is reviewed before approval.</p><p id="kaIdentity"></p>
 
 <form id="gameForm">
 <label>Game title</label>
@@ -35,7 +36,7 @@ a{color:#a78bfa}
 <textarea id="description" maxlength="1000" required></textarea>
 
 <label>Your name</label>
-<input id="name" maxlength="80" required>
+<input id="name" maxlength="20" readonly required placeholder="Connecting guest account…">
 
 <label>Game file (.html or .zip, max 10 MB)</label>
 <input id="game" type="file" accept=".html,.zip" required>
@@ -50,10 +51,8 @@ a{color:#a78bfa}
 </main>
 
 <script>
-const client = window.supabase.createClient(
-  SUPABASE_URL,
-  SUPABASE_ANON_KEY
-);
+const client = window.KASHI_ARCADE.client;
+window.KASHI_ARCADE.ready.then(()=>{document.getElementById("name").value=window.KASHI_ARCADE.nickname;}).catch(()=>{message.textContent="Guest account could not connect. Refresh and try again.";});
 
 const form = document.getElementById("gameForm");
 const message = document.getElementById("message");
@@ -64,7 +63,7 @@ form.addEventListener("submit", async (event) => {
 
   const title = document.getElementById("title").value.trim();
   const description = document.getElementById("description").value.trim();
-  const name = document.getElementById("name").value.trim();
+  let name = "";
   const game = document.getElementById("game").files[0];
   const thumbnail = document.getElementById("thumbnail").files[0];
 
@@ -87,6 +86,9 @@ form.addEventListener("submit", async (event) => {
   }
 
   button.disabled = true;
+  message.textContent = "Connecting your guest account...";
+  try { await window.KASHI_ARCADE.ready; name = window.KASHI_ARCADE.nickname; }
+  catch (error) { message.textContent = "Guest login required: " + (error.message || "Refresh and try again."); button.disabled = false; return; }
   message.textContent = "Uploading your game...";
 
   const id = crypto.randomUUID();
@@ -114,10 +116,12 @@ form.addEventListener("submit", async (event) => {
         game_file_path: gamePath,
         thumbnail_path: imagePath,
         submitted_by: name,
+        submitted_by_user_id: window.KASHI_ARCADE.user.id,
         status: "pending"
-      });
+      }).select("id").single();
 
     if (result.error) throw result.error;
+    await window.KASHI_ARCADE.track("game_submit", result.data.id, {title});
 
     message.textContent = "Game submitted successfully! It is waiting for admin review.";
     form.reset();
