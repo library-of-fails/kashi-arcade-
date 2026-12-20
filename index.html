@@ -16,7 +16,7 @@ function addCategories(){const existing=[...category.options].map(o=>o.value);[.
 async function loadGames(){
  grid.innerHTML='<div class="empty">Loading games…</div>';
  try{const response=await fetch('./games.json');if(!response.ok)throw new Error('games.json unavailable');games=await response.json();}catch(e){games=[];}
- try{const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);const {data,error}=await client.from('game_submissions').select('id,title,description,game_file_path,thumbnail_path,status').eq('status','approved').order('created_at',{ascending:false});if(error)throw error;
+ try{const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);const {data,error}=await client.from('game_submissions').select('id,title,description,game_file_path,thumbnail_path,status').eq('status','approved').neq('game_file_path','embedded:game2').order('created_at',{ascending:false});if(error)throw error;
  for(const item of (data||[])){const cover=client.storage.from('game-thumbnails').getPublicUrl(item.thumbnail_path).data.publicUrl;games.push({title:item.title,description:item.description||'Community browser game',category:'Community',url:'./play.html?id='+encodeURIComponent(item.id),cover,status:'published'});}
  }catch(e){console.warn('Community games could not be loaded:',e.message);}
  addCategories();render();
