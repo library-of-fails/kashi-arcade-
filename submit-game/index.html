@@ -7,7 +7,6 @@
 <title>Submit a Game | KASHI ARCADE</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../supabase-config.js"></script>
-<script src="../arcade-auth.js"></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#090b12;color:#fff;font-family:Arial,sans-serif;padding:25px 16px}
@@ -50,6 +49,7 @@ a{color:#a78bfa}
 <p><a href="../">← Back to KASHI ARCADE</a></p>
 </main>
 
+<script src="../arcade-auth.js"></script>
 <script>
 const client = window.KASHI_ARCADE.client;
 window.KASHI_ARCADE.ready.then(()=>{document.getElementById("name").value=window.KASHI_ARCADE.nickname;}).catch(()=>{message.textContent="Guest account could not connect. Refresh and try again.";});
