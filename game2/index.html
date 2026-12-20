@@ -366,7 +366,7 @@ async function arcadeRefreshScores(){
 }
 async function arcadeInit(){
  try{
-  if(!window.supabase||!window.SUPABASE_URL||!window.SUPABASE_ANON_KEY)throw new Error('Supabase configuration did not load.');
+  if(!window.supabase||typeof SUPABASE_URL==='undefined'||typeof SUPABASE_ANON_KEY==='undefined')throw new Error('Supabase configuration did not load.');
   arcadeClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
   let {data:{session}}=await arcadeClient.auth.getSession();
   if(!session){const result=await arcadeClient.auth.signInAnonymously();if(result.error)throw result.error;session=result.data.session;}
