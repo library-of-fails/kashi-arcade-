@@ -22,7 +22,34 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:
 #jb{position:fixed;right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));width:96px;height:96px;border-radius:50%;background:rgba(232,54,90,.55);border:3px solid rgba(255,255,255,.6);color:#fff;font:900 15px "Trebuchet MS",sans-serif;touch-action:none;z-index:3;padding:0}
 #jb:active{background:rgba(232,54,90,.9)}
 #pb{position:fixed;right:calc(10px + env(safe-area-inset-right,0px));top:calc(8px + env(safe-area-inset-top,0px));width:42px;height:42px;border-radius:50%;border:2px solid rgba(255,255,255,.5);background:rgba(0,0,0,.3);color:#fff;font-size:16px;z-index:3;padding:0}
-</style></head><body>
+
+#arcadeBar{position:fixed;z-index:12;top:54px;right:10px;display:flex;gap:6px;align-items:center;padding:7px 9px;border-radius:12px;background:rgba(8,10,20,.88);border:1px solid rgba(255,255,255,.22);color:#fff;font:700 12px system-ui;backdrop-filter:blur(10px)}
+#arcadeBar button,#arcadePanel button{font:700 12px system-ui;border:0;border-radius:8px;padding:8px 10px;background:#176e69;color:#fff}
+#arcadeStatus{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#arcadePanel{position:fixed;z-index:13;top:101px;right:10px;width:min(310px,calc(100vw - 20px));max-height:55vh;overflow:auto;padding:13px;border-radius:14px;background:rgba(12,16,29,.96);border:1px solid #526078;color:#f5f7ff;font:13px/1.4 system-ui;box-shadow:0 12px 35px #0008;backdrop-filter:blur(12px)}
+#arcadePanel[hidden]{display:none}
+#arcadePanel h3{font-size:15px;margin:0 0 9px}
+#arcadePanel .arow{display:flex;gap:6px;margin:7px 0}
+#arcadePanel input{min-width:0;flex:1;width:100%;padding:8px;border-radius:8px;border:1px solid #526078;background:#080d18;color:#fff;font:13px system-ui}
+#arcadePanel ol{margin:7px 0 0;padding-left:23px}
+#arcadePanel li{padding:4px 0;border-bottom:1px solid #ffffff16}
+#arcadePanel .hint{color:#aeb9ce;font-size:11px;margin:6px 0}
+#arcadePanel .arow button.secondary{background:#3a4358}
+@media(max-width:520px){#arcadeBar{top:54px;right:8px}#arcadePanel{top:100px;right:8px}}
+
+</style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="../supabase-config.js"></script>
+</head><body>
+
+<div id="arcadeBar"><span id="arcadeStatus">Connecting guest…</span><button id="arcadeOpen">Account &amp; scores</button></div>
+<section id="arcadePanel">
+ <h3>Guest account</h3>
+ <div class="arow"><input id="arcadeNickname" maxlength="20" minlength="3" placeholder="Your nickname"><button id="arcadeSaveName">Save</button></div>
+ <p class="hint" id="arcadeMessage">Creating your guest account…</p>
+ <div class="arow" style="justify-content:space-between;align-items:center"><h3 style="margin:0">Parkour Rush leaderboard</h3><button class="secondary" id="arcadeRefresh">↻</button></div>
+ <ol id="arcadeScores"><li>Loading scores…</li></ol>
+ <p class="hint">Scores are saved when you clear a level.</p>
+</section>
+
 <canvas id="c"></canvas>
 <button id="pb" aria-label="Pause">❚❚</button>
 <div id="dp"><span>◀</span><span>▶</span></div>
@@ -105,7 +132,9 @@ function menu(){st='menu';const bs=[[best?'Continue: level '+(best+1):'Play',()=
  show('PARKOUR RUSH','Collect coins (half of them open the exit), dodge spike traps, crumbling stones and fireballs. Tap jump on a wall to wall-jump. Seven worlds, then it keeps getting harder. Landscape works best.',bs)}
 function pause(){if(st=='play'){st='pause';show('Paused','',[['Resume',()=>{st='play'}],['Restart level',()=>start(lvl),1],['Menu',menu,1]])}}
 function win(){
- st='win';beep(660,.15);setTimeout(()=>beep(990,.3),150);const r=coins/Math.max(1,COIN.length),s=1+(r>=.7?1:0)+(r>=.9&&deaths<4?1:0);
+ st='win';beep(660,.15);
+ const arcadeScore=Math.max(0,(lvl+1)*10000+coins*100-deaths*250-Math.floor(tm*10));
+ arcadeSubmitScore(arcadeScore);setTimeout(()=>beep(990,.3),150);const r=coins/Math.max(1,COIN.length),s=1+(r>=.7?1:0)+(r>=.9&&deaths<4?1:0);
  if(lvl+1>best){best=lvl+1;try{localStorage.setItem('pk',best)}catch(e){}}
  show('Level '+(lvl+1)+' clear!',tm.toFixed(1)+' s, '+deaths+' falls, '+coins+'/'+COIN.length+' coins<br><span style="font-size:28px;color:#ffb400">'+'★'.repeat(s)+'☆'.repeat(3-s)+'</span>',[['Next level',()=>start(lvl+1)],['Replay',()=>start(lvl),1]])}
 function jump(){if(p&&st=='play')p.jb=.12}
@@ -315,6 +344,69 @@ function hud(){
 let last=0,acc=0;
 function loop(t){requestAnimationFrame(loop);const dt=Math.min((t-last)/1000||0,.1);last=t;
  if(st=='play'||st=='dead'){acc+=dt;while(acc>=1/120){step(1/120);acc-=1/120}}else acc=0;draw()}
+
+/* KASHI ARCADE guest account + Parkour Rush leaderboard */
+const ARCADE_GAME_ID='4d4e2f6a-9e2a-4b9f-8d31-2f6f4e8a2c10';
+let arcadeClient=null,arcadeUser=null,arcadeNickname='Guest',arcadeSaving=false;
+const arcadeStatus=document.getElementById('arcadeStatus');
+const arcadePanel=document.getElementById('arcadePanel');
+const arcadeMessage=document.getElementById('arcadeMessage');
+const arcadeNameInput=document.getElementById('arcadeNickname');
+const arcadeScores=document.getElementById('arcadeScores');
+function arcadeSay(message){if(arcadeMessage)arcadeMessage.textContent=message;}
+function arcadeSetStatus(){if(arcadeStatus)arcadeStatus.textContent=arcadeUser?arcadeNickname:'Guest offline';}
+async function arcadeRefreshScores(){
+ if(!arcadeClient||!arcadeScores)return;
+ arcadeScores.innerHTML='<li>Loading scores…</li>';
+ const {data,error}=await arcadeClient.from('arcade_scores').select('score,created_at,arcade_profiles(nickname)').eq('game_id',ARCADE_GAME_ID).order('score',{ascending:false}).order('created_at',{ascending:true}).limit(10);
+ if(error){arcadeScores.innerHTML='<li>Leaderboard unavailable</li>';arcadeSay(error.message);return;}
+ arcadeScores.innerHTML='';
+ if(!data||!data.length){arcadeScores.innerHTML='<li>No scores yet. Clear a level to rank first.</li>';return;}
+ data.forEach((row,index)=>{const li=document.createElement('li');const name=row.arcade_profiles?.nickname||'Guest';li.textContent=(index+1)+'. '+name+' — '+Number(row.score).toLocaleString();arcadeScores.appendChild(li);});
+}
+async function arcadeInit(){
+ try{
+  if(!window.supabase||!window.SUPABASE_URL||!window.SUPABASE_ANON_KEY)throw new Error('Supabase configuration did not load.');
+  arcadeClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+  let {data:{session}}=await arcadeClient.auth.getSession();
+  if(!session){const result=await arcadeClient.auth.signInAnonymously();if(result.error)throw result.error;session=result.data.session;}
+  arcadeUser=session.user;
+  let profile=null;
+  for(let attempt=0;attempt<5&&!profile;attempt++){
+   const result=await arcadeClient.from('arcade_profiles').select('nickname').eq('user_id',arcadeUser.id).maybeSingle();
+   if(!result.error)profile=result.data;
+   if(!profile)await new Promise(resolve=>setTimeout(resolve,350));
+  }
+  arcadeNickname=profile?.nickname||('Player'+String(Math.floor(100000+Math.random()*900000)));
+  arcadeNameInput.value=arcadeNickname;arcadeSetStatus();arcadeSay('Guest account ready. Your scores are saved automatically when you clear a level.');
+  await arcadeRefreshScores();
+ }catch(error){arcadeSay('Guest login failed: '+(error.message||'Check Anonymous Sign-Ins in Supabase.'));if(arcadeStatus)arcadeStatus.textContent='Guest login needed';}
+}
+async function arcadeSaveNickname(){
+ if(!arcadeUser){arcadeSay('Guest account is not connected yet.');return;}
+ const nickname=arcadeNameInput.value.trim();
+ if(!/^[A-Za-z0-9_ ]{3,20}$/.test(nickname)){arcadeSay('Use 3–20 letters, numbers, spaces or underscores.');return;}
+ const {error}=await arcadeClient.from('arcade_profiles').update({nickname}).eq('user_id',arcadeUser.id);
+ if(error){arcadeSay(error.message);return;}
+ arcadeNickname=nickname;arcadeSetStatus();arcadeSay('Nickname saved.');await arcadeRefreshScores();
+}
+async function arcadeSubmitScore(score){
+ if(arcadeSaving)return;arcadeSaving=true;
+ try{
+  if(!arcadeUser){await arcadeInit();}
+  if(!arcadeUser)throw new Error('Guest login is not ready. Enable Anonymous Sign-Ins in Supabase.');
+  const {error}=await arcadeClient.from('arcade_scores').insert({game_id:ARCADE_GAME_ID,user_id:arcadeUser.id,score:Math.max(0,Math.floor(score))});
+  if(error)throw error;
+  arcadeSay('Level score saved: '+Math.floor(score).toLocaleString());
+  await arcadeRefreshScores();
+ }catch(error){arcadeSay('Score could not be saved: '+(error.message||'Unknown error'));}
+ finally{arcadeSaving=false;}
+}
+document.getElementById('arcadeOpen').addEventListener('click',()=>{arcadePanel.hidden=!arcadePanel.hidden;});
+document.getElementById('arcadeSaveName').addEventListener('click',arcadeSaveNickname);
+document.getElementById('arcadeRefresh').addEventListener('click',arcadeRefreshScores);
+arcadeInit();
+
 /* input */
 addEventListener('keydown',e=>{const k=e.key.toLowerCase();
  if(k=='arrowleft'||k=='a')K.l=1;else if(k=='arrowright'||k=='d')K.r=1;
