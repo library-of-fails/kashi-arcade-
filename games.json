@@ -1,0 +1,22 @@
+[
+  {
+    "id": "neon-drift",
+    "title": "NEON DRIFT",
+    "description": "One tiny pilot. Two orbital lanes. How long can you ride the light?",
+    "category": "Arcade",
+    "url": "./games/neon-drift/",
+    "cover": "./assets/neon-drift.svg",
+    "featured": true,
+    "status": "published"
+  },
+  {
+    "id": "parkour-rush",
+    "title": "Parkour Rush",
+    "description": "Run, jump and wall-jump through themed worlds.",
+    "category": "Platformer",
+    "url": "./game2/",
+    "cover": "./assets/parkour-rush.svg",
+    "featured": true,
+    "status": "published"
+  }
+]
