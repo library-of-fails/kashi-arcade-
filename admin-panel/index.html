@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -9,175 +8,153 @@
 <script src="../supabase-config.js"></script>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:20px;background:#090b12;color:white;font-family:Arial,sans-serif}
-main{max-width:850px;margin:35px auto}
-section{background:#151a27;border:1px solid #30384b;padding:22px;border-radius:14px;margin:15px 0}
-input,button{padding:12px;border-radius:8px;border:1px solid #384157;background:#0b101a;color:white;margin:5px 0}
-button{background:#8b5cf6;border:0;font-weight:bold;cursor:pointer}
+:root{--bg:#080d16;--panel:#c5c9ce13;--line:#d8dde477;--gold:#d6bd83;--rose:#c58e9c;--silver:#d8dde4;--blue:#203b67}
+body{margin:0;padding:20px;background:radial-gradient(ellipse at 10% 0%,#203b6750,transparent 48%),#080d16;color:#e8ebef;font-family:Arial,sans-serif}
+main{max-width:1000px;margin:35px auto}
+h1{color:#11151d;text-shadow:0 1px 0 #fff,0 0 15px #d6bd8366}
+section{background:linear-gradient(145deg,#171e2b,#111722);border:1px solid var(--silver);outline:1px solid #203b67;outline-offset:2px;padding:22px;border-radius:14px;margin:18px 0;box-shadow:0 15px 40px #0007}
+h2{color:var(--gold)}
+p,small{color:#b8c0cc;line-height:1.5}
+input,button{padding:12px;border-radius:8px;border:1px solid #d8dde477;background:#c8cdd218;color:white;margin:5px 0}
+button{background:linear-gradient(100deg,#b68e63,#c58e9c,#d6bd83);border:1px solid var(--silver);color:#11151d;font-weight:900;cursor:pointer}
 button:disabled{opacity:.5}
-.submission{border-top:1px solid #30384b;padding:15px 0}
-small{color:#aab2c5}
-a{color:#a78bfa}
+.submission,.player{border-top:1px solid #d8dde455;padding:17px 0}
+.submission h3,.player h3{color:#e8d6b3}
+.danger{background:linear-gradient(100deg,#9e4f59,#c58e9c);color:#fff;border-color:#f0d9df}
+a{color:#d6bd83}
+.pill{display:inline-block;border:1px solid #d6bd8377;border-radius:99px;padding:4px 9px;color:#d6bd83;font-size:12px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.actions button{width:auto}
 </style>
 </head>
 <body>
 <main>
 <h1>KASHI ARCADE — Admin</h1>
-
 <section id="loginBox">
 <h2>Administrator login</h2>
 <p>Sign in with your authorized Supabase admin account.</p>
-<input id="email" type="email" placeholder="Admin email"><br>
-<input id="password" type="password" placeholder="Password"><br>
+<input id="email" type="email" placeholder="Admin email" autocomplete="username"><br>
+<input id="password" type="password" placeholder="Password" autocomplete="current-password"><br>
 <button id="login">Sign in</button>
-<br>
-<button id="forgot">Forgot Password?</button>
+<br><button id="forgot">Forgot Password?</button>
 <p id="loginMessage"></p>
 </section>
-
 <section id="dashboard" hidden>
+<div class="actions"><button id="refresh">Refresh all data</button><button id="logout">Log out</button></div>
 <h2>Game submissions</h2>
-<button id="refresh">Refresh submissions</button>
-<button id="logout">Log out</button>
 <div id="submissions"></div>
 </section>
-
+<section id="playersSection" hidden>
+<h2>Players & submitters</h2>
+<p>Registered arcade profiles and submission activity. Contact details are visible only to administrators.</p>
+<div id="players"></div>
+</section>
 <p><a href="../">← Back to arcade</a></p>
 </main>
-
 <script>
 const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 const loginBox=document.getElementById("loginBox");
 const dashboard=document.getElementById("dashboard");
+const playersSection=document.getElementById("playersSection");
 const loginMessage=document.getElementById("loginMessage");
 const list=document.getElementById("submissions");
+const playersList=document.getElementById("players");
 
 async function checkAdmin(){
  const {data:{user},error}=await client.auth.getUser();
  if(error||!user)return false;
- const {data,error:adminError}=await client.from("arcade_admins")
- .select("user_id").eq("user_id",user.id).maybeSingle();
+ const {data,error:adminError}=await client.from("arcade_admins").select("user_id").eq("user_id",user.id).maybeSingle();
  return !adminError&&!!data;
 }
-
 async function showDashboard(){
  if(await checkAdmin()){
-  loginBox.hidden=true;
-  dashboard.hidden=false;
-  await loadSubmissions();
+  loginBox.hidden=true;dashboard.hidden=false;playersSection.hidden=false;
+  await loadAll();
  }else{
   loginMessage.textContent="This account is not authorized as an arcade administrator.";
   await client.auth.signOut();
  }
 }
-
 document.getElementById("login").onclick=async()=>{
  loginMessage.textContent="Signing in...";
- try{
-  const {error}=await client.auth.signInWithPassword({
-   email:document.getElementById("email").value.trim(),
-   password:document.getElementById("password").value
-  });
-  if(error){loginMessage.textContent=error.message;return;}
-  await showDashboard();
- }catch(e){
-  loginMessage.textContent="Error: "+e.message;
- }
+ const {error}=await client.auth.signInWithPassword({email:document.getElementById("email").value.trim(),password:document.getElementById("password").value});
+ if(error){loginMessage.textContent=error.message;return;} await showDashboard();
 };
-
 document.getElementById("forgot").onclick=async()=>{
  const email=document.getElementById("email").value.trim();
- if(!email){
-  loginMessage.textContent="Enter your administrator email first.";
-  return;
- }
+ if(!email){loginMessage.textContent="Enter your administrator email first.";return;}
  loginMessage.textContent="Sending recovery email...";
- try{
-  const {error}=await client.auth.resetPasswordForEmail(email,{
-   redirectTo:"https://library-of-fails.github.io/kashi-arcade-/admin-panel/reset-password.html"
-  });
-  if(error){
-   loginMessage.textContent="Error: "+error.message;
-  }else{
-   loginMessage.textContent="Recovery email sent. Check your inbox and spam folder.";
-  }
- }catch(e){
-  loginMessage.textContent="Error: "+e.message;
- }
+ const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:"https://library-of-fails.github.io/kashi-arcade-/admin-panel/reset-password.html"});
+ loginMessage.textContent=error?"Error: "+error.message:"Recovery email sent. Check your inbox and spam folder.";
 };
-
+async function loadAll(){await loadSubmissions();await loadPlayers();}
 async function loadSubmissions(){
- list.textContent="Loading...";
- const {data,error}=await client.from("game_submissions")
- .select("*").order("created_at",{ascending:false});
+ list.textContent="Loading submissions...";
+ const {data,error}=await client.from("game_submissions").select("*").order("created_at",{ascending:false});
  if(error){list.textContent="Could not load submissions: "+error.message;return;}
  list.replaceChildren();
  if(!data.length){list.textContent="No submissions yet.";return;}
  for(const item of data){
-  const card=document.createElement("div");
-  card.className="submission";
-  const heading=document.createElement("h3");
-  heading.textContent=item.title;
-  const description=document.createElement("p");
-  description.textContent=item.description;
-  const info=document.createElement("small");
-  info.textContent="Submitted by: "+item.submitted_by+" | Status: "+item.status;
-  card.append(heading,description,info);
-  const gameLink=await publicFile("game-files",item.game_file_path);
-  const imageLink=await publicFile("game-thumbnails",item.thumbnail_path);
-  if(imageLink){
-   const img=document.createElement("img");
-   img.src=imageLink;
-   img.alt=item.title+" thumbnail";
-   img.style.maxWidth="180px";
-   img.style.display="block";
-   card.append(img);
-  }
-  if(gameLink){
-   const a=document.createElement("a");
-   a.href=gameLink;
-   a.textContent="View uploaded game file";
-   a.target="_blank";
-   a.rel="noopener";
-   card.append(a);
-  }
+  const card=document.createElement("div");card.className="submission";
+  const heading=document.createElement("h3");heading.textContent=item.title;
+  const desc=document.createElement("p");desc.textContent=item.description||"No description";
+  const info=document.createElement("small");info.textContent="Submitted by: "+(item.submitted_by||"Unknown")+" · Status: "+item.status+" · "+new Date(item.created_at).toLocaleString();
+  card.append(heading,desc,info);
+  const {data:contact}=await client.from("game_submission_contacts").select("contact_details,created_at").eq("submission_id",item.id).maybeSingle();
+  const contactLine=document.createElement("p");contactLine.textContent="Contact: "+(contact?.contact_details||"Not provided in older submission");card.append(contactLine);
+  const gameLink=await publicFile("game-files",item.game_file_path),imageLink=await publicFile("game-thumbnails",item.thumbnail_path);
+  if(imageLink){const img=document.createElement("img");img.src=imageLink;img.alt=item.title+" thumbnail";img.style.maxWidth="180px";img.style.display="block";img.style.borderRadius="10px";img.style.margin="12px 0";card.append(img);}
+  if(gameLink){const a=document.createElement("a");a.href=gameLink;a.textContent="View uploaded game file";a.target="_blank";a.rel="noopener";card.append(a);}
+  const actions=document.createElement("div");actions.className="actions";
   if(item.status==="pending"){
-   const approve=document.createElement("button");
-   approve.textContent="Approve";
-   approve.onclick=()=>updateStatus(item.id,"approved");
-   const reject=document.createElement("button");
-   reject.textContent="Reject";
-   reject.onclick=()=>updateStatus(item.id,"rejected");
-   card.append(document.createElement("br"),approve,reject);
+   const approve=document.createElement("button");approve.textContent="Approve";approve.onclick=()=>updateStatus(item.id,"approved");
+   const reject=document.createElement("button");reject.textContent="Reject";reject.onclick=()=>updateStatus(item.id,"rejected");actions.append(approve,reject);
   }
+  const remove=document.createElement("button");remove.textContent="Delete game + files";remove.className="danger";remove.onclick=()=>deleteGame(item);actions.append(remove);card.append(actions);
   list.append(card);
  }
 }
-
-async function publicFile(bucket,path){
- if(!path)return null;
- const {data}=client.storage.from(bucket).getPublicUrl(path);
- return data.publicUrl;
+async function loadPlayers(){
+ playersList.textContent="Loading player records...";
+ const {data:profiles,error}=await client.from("arcade_profiles").select("user_id,nickname,created_at,updated_at").order("created_at",{ascending:false});
+ if(error){playersList.textContent="Could not load players: "+error.message;return;}
+ const {data:subs}=await client.from("game_submissions").select("submitted_by_user_id,created_at,title");
+ const {data:activity}=await client.from("arcade_activity").select("user_id,event_type,created_at").order("created_at",{ascending:false});
+ playersList.replaceChildren();
+ const records=(profiles||[]).map(p=>{
+  const mine=(subs||[]).filter(s=>s.submitted_by_user_id===p.user_id);
+  const last=(activity||[]).find(a=>a.user_id===p.user_id);
+  return {p,mine,last};
+ });
+ if(!records.length){playersList.textContent="No player profiles found.";return;}
+ for(const rec of records){
+  const card=document.createElement("div");card.className="player";
+  const h=document.createElement("h3");h.textContent=rec.p.nickname||"Unnamed player";
+  const info=document.createElement("small");info.textContent="Player ID: "+rec.p.user_id+" · Joined: "+new Date(rec.p.created_at).toLocaleDateString()+" · Games submitted: "+rec.mine.length+" · Last activity: "+(rec.last?new Date(rec.last.created_at).toLocaleString():"No activity recorded");
+  const gameNames=document.createElement("p");gameNames.textContent="Submitted games: "+(rec.mine.map(x=>x.title).join(", ")||"None");
+  card.append(h,info,gameNames);playersList.append(card);
+ }
 }
-
+async function publicFile(bucket,path){if(!path)return null;const {data}=client.storage.from(bucket).getPublicUrl(path);return data.publicUrl;}
 async function updateStatus(id,status){
  if(!confirm("Change this submission to "+status+"?"))return;
- const {error}=await client.from("game_submissions")
- .update({status}).eq("id",id);
- if(error){alert(error.message);return;}
- await loadSubmissions();
+ const {error}=await client.from("game_submissions").update({status}).eq("id",id);
+ if(error){alert(error.message);return;}await loadAll();
 }
-
-document.getElementById("refresh").onclick=loadSubmissions;
-document.getElementById("logout").onclick=async()=>{
- await client.auth.signOut();
- dashboard.hidden=true;
- loginBox.hidden=false;
-};
-
-client.auth.getSession().then(({data})=>{
- if(data.session)showDashboard();
-});
+async function deleteGame(item){
+ if(!confirm('Permanently delete "'+item.title+'" from the database and remove its uploaded game and thumbnail files? This cannot be undone.'))return;
+ const gamePath=item.game_file_path,imagePath=item.thumbnail_path;
+ const gameRemove=gamePath?await client.storage.from("game-files").remove([gamePath]):{error:null};
+ if(gameRemove.error){alert("Could not remove game file: "+gameRemove.error.message);return;}
+ const imageRemove=imagePath?await client.storage.from("game-thumbnails").remove([imagePath]):{error:null};
+ if(imageRemove.error){alert("Game file removed, but thumbnail removal failed: "+imageRemove.error.message+". Submission record was kept.");return;}
+ const {error}=await client.from("game_submissions").delete().eq("id",item.id);
+ if(error){alert("Files removed, but database deletion failed: "+error.message);return;}
+ alert("Game submission and uploaded files deleted.");await loadAll();
+}
+document.getElementById("refresh").onclick=loadAll;
+document.getElementById("logout").onclick=async()=>{await client.auth.signOut();dashboard.hidden=true;playersSection.hidden=true;loginBox.hidden=false;};
+client.auth.getSession().then(({data})=>{if(data.session)showDashboard();});
 </script>
 </body>
 </html>
