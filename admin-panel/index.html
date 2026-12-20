@@ -23,12 +23,15 @@ a{color:#a78bfa}
 <body>
 <main>
 <h1>KASHI ARCADE — Admin</h1>
+
 <section id="loginBox">
 <h2>Administrator login</h2>
 <p>Sign in with your authorized Supabase admin account.</p>
 <input id="email" type="email" placeholder="Admin email"><br>
 <input id="password" type="password" placeholder="Password"><br>
 <button id="login">Sign in</button>
+<br>
+<button id="forgot">Forgot Password?</button>
 <p id="loginMessage"></p>
 </section>
 
@@ -38,118 +41,142 @@ a{color:#a78bfa}
 <button id="logout">Log out</button>
 <div id="submissions"></div>
 </section>
+
 <p><a href="../">← Back to arcade</a></p>
 </main>
 
 <script>
-const client = window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 const loginBox=document.getElementById("loginBox");
 const dashboard=document.getElementById("dashboard");
 const loginMessage=document.getElementById("loginMessage");
 const list=document.getElementById("submissions");
 
 async function checkAdmin(){
-  const {data:{user}}=await client.auth.getUser();
-  if(!user)return false;
-  const {data,error}=await client.from("arcade_admins")
-    .select("user_id").eq("user_id",user.id).maybeSingle();
-  return !error && !!data;
+ const {data:{user},error}=await client.auth.getUser();
+ if(error||!user)return false;
+ const {data,error:adminError}=await client.from("arcade_admins")
+ .select("user_id").eq("user_id",user.id).maybeSingle();
+ return !adminError&&!!data;
 }
 
 async function showDashboard(){
-  if(await checkAdmin()){
-    loginBox.hidden=true;
-    dashboard.hidden=false;
-    await loadSubmissions();
-  }else{
-    loginMessage.textContent="This account is not authorized as an arcade administrator.";
-    await client.auth.signOut();
-  }
+ if(await checkAdmin()){
+  loginBox.hidden=true;
+  dashboard.hidden=false;
+  await loadSubmissions();
+ }else{
+  loginMessage.textContent="This account is not authorized as an arcade administrator.";
+  await client.auth.signOut();
+ }
 }
 
 document.getElementById("login").onclick=async()=>{
-  loginMessage.textContent="Signing in...";
+ loginMessage.textContent="Signing in...";
+ try{
   const {error}=await client.auth.signInWithPassword({
-    email:document.getElementById("email").value,
-    password:document.getElementById("password").value
+   email:document.getElementById("email").value.trim(),
+   password:document.getElementById("password").value
   });
   if(error){loginMessage.textContent=error.message;return;}
   await showDashboard();
+ }catch(e){
+  loginMessage.textContent="Error: "+e.message;
+ }
+};
+
+document.getElementById("forgot").onclick=async()=>{
+ const email=document.getElementById("email").value.trim();
+ if(!email){
+  loginMessage.textContent="Enter your administrator email first.";
+  return;
+ }
+ loginMessage.textContent="Sending recovery email...";
+ try{
+  const {error}=await client.auth.resetPasswordForEmail(email,{
+   redirectTo:"https://library-of-fails.github.io/kashi-arcade-/admin-panel/reset-password.html"
+  });
+  if(error){
+   loginMessage.textContent="Error: "+error.message;
+  }else{
+   loginMessage.textContent="Recovery email sent. Check your inbox and spam folder.";
+  }
+ }catch(e){
+  loginMessage.textContent="Error: "+e.message;
+ }
 };
 
 async function loadSubmissions(){
-  list.textContent="Loading...";
-  const {data,error}=await client.from("game_submissions")
-    .select("*").order("created_at",{ascending:false});
-  if(error){list.textContent="Could not load submissions: "+error.message;return;}
-  list.replaceChildren();
-  if(!data.length){list.textContent="No submissions yet.";return;}
-
-  for(const item of data){
-    const card=document.createElement("div");
-    card.className="submission";
-    const heading=document.createElement("h3");
-    heading.textContent=item.title;
-    const description=document.createElement("p");
-    description.textContent=item.description;
-    const info=document.createElement("small");
-    info.textContent="Submitted by: "+item.submitted_by+" | Status: "+item.status;
-    card.append(heading,description,info);
-
-    const gameLink=await publicFile("game-files",item.game_file_path);
-    const imageLink=await publicFile("game-thumbnails",item.thumbnail_path);
-    if(imageLink){
-      const img=document.createElement("img");
-      img.src=imageLink;
-      img.alt=item.title+" thumbnail";
-      img.style.maxWidth="180px";
-      img.style.display="block";
-      card.append(img);
-    }
-    if(gameLink){
-      const a=document.createElement("a");
-      a.href=gameLink;
-      a.textContent="View uploaded game file";
-      a.target="_blank";
-      a.rel="noopener";
-      card.append(a);
-    }
-
-    if(item.status==="pending"){
-      const approve=document.createElement("button");
-      approve.textContent="Approve";
-      approve.onclick=()=>updateStatus(item.id,"approved");
-      const reject=document.createElement("button");
-      reject.textContent="Reject";
-      reject.onclick=()=>updateStatus(item.id,"rejected");
-      card.append(document.createElement("br"),approve,reject);
-    }
-    list.append(card);
+ list.textContent="Loading...";
+ const {data,error}=await client.from("game_submissions")
+ .select("*").order("created_at",{ascending:false});
+ if(error){list.textContent="Could not load submissions: "+error.message;return;}
+ list.replaceChildren();
+ if(!data.length){list.textContent="No submissions yet.";return;}
+ for(const item of data){
+  const card=document.createElement("div");
+  card.className="submission";
+  const heading=document.createElement("h3");
+  heading.textContent=item.title;
+  const description=document.createElement("p");
+  description.textContent=item.description;
+  const info=document.createElement("small");
+  info.textContent="Submitted by: "+item.submitted_by+" | Status: "+item.status;
+  card.append(heading,description,info);
+  const gameLink=await publicFile("game-files",item.game_file_path);
+  const imageLink=await publicFile("game-thumbnails",item.thumbnail_path);
+  if(imageLink){
+   const img=document.createElement("img");
+   img.src=imageLink;
+   img.alt=item.title+" thumbnail";
+   img.style.maxWidth="180px";
+   img.style.display="block";
+   card.append(img);
   }
+  if(gameLink){
+   const a=document.createElement("a");
+   a.href=gameLink;
+   a.textContent="View uploaded game file";
+   a.target="_blank";
+   a.rel="noopener";
+   card.append(a);
+  }
+  if(item.status==="pending"){
+   const approve=document.createElement("button");
+   approve.textContent="Approve";
+   approve.onclick=()=>updateStatus(item.id,"approved");
+   const reject=document.createElement("button");
+   reject.textContent="Reject";
+   reject.onclick=()=>updateStatus(item.id,"rejected");
+   card.append(document.createElement("br"),approve,reject);
+  }
+  list.append(card);
+ }
 }
 
 async function publicFile(bucket,path){
-  if(!path)return null;
-  const {data}=client.storage.from(bucket).getPublicUrl(path);
-  return data.publicUrl;
+ if(!path)return null;
+ const {data}=client.storage.from(bucket).getPublicUrl(path);
+ return data.publicUrl;
 }
 
 async function updateStatus(id,status){
-  if(!confirm("Change this submission to "+status+"?"))return;
-  const {error}=await client.from("game_submissions")
-    .update({status}).eq("id",id);
-  if(error){alert(error.message);return;}
-  await loadSubmissions();
+ if(!confirm("Change this submission to "+status+"?"))return;
+ const {error}=await client.from("game_submissions")
+ .update({status}).eq("id",id);
+ if(error){alert(error.message);return;}
+ await loadSubmissions();
 }
 
 document.getElementById("refresh").onclick=loadSubmissions;
 document.getElementById("logout").onclick=async()=>{
-  await client.auth.signOut();
-  dashboard.hidden=true;
-  loginBox.hidden=false;
+ await client.auth.signOut();
+ dashboard.hidden=true;
+ loginBox.hidden=false;
 };
+
 client.auth.getSession().then(({data})=>{
-  if(data.session)showDashboard();
+ if(data.session)showDashboard();
 });
 </script>
 </body>
