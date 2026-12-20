@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#090b12"><title>Play Game | KASHI ARCADE</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#090b12;color:#f4f6fb;font:15px/1.5 system-ui,sans-serif}header{padding:14px 18px;border-bottom:1px solid #293044;display:flex;align-items:center;justify-content:space-between}a{color:#65e6dc;text-decoration:none;font-weight:700}h1{font-size:18px;margin:0}#status{padding:14px 18px;color:#aab2c5}#stage{height:calc(100dvh - 105px);min-height:400px;background:#05070b}iframe{width:100%;height:100%;border:0;background:#fff}</style></head><body>
+<header><a href="./">← KASHI ARCADE</a><h1 id="title">Loading game…</h1></header><div id="status">Preparing your game…</div><div id="stage"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="./supabase-config.js"></script><script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script>
+const statusBox=document.getElementById('status'),stage=document.getElementById('stage'),titleBox=document.getElementById('title');
+const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+function say(t){statusBox.textContent=t;}
+function mime(path){const ext=path.split('.').pop().toLowerCase();return ({html:'text/html',htm:'text/html',js:'text/javascript',mjs:'text/javascript',css:'text/css',json:'application/json',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',svg:'image/svg+xml',mp3:'audio/mpeg',ogg:'audio/ogg',wav:'audio/wav',mp4:'video/mp4',webm:'video/webm',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',wasm:'application/wasm'})[ext]||'application/octet-stream';}
+function cleanPath(path){const parts=[];for(const p of path.replace(/\\/g,'/').split('/')){if(!p||p==='.')continue;if(p==='..')parts.pop();else parts.push(p)}return parts.join('/');}
+async function loadZip(blob){
+ say('Opening ZIP game…');const zip=await JSZip.loadAsync(blob);const names=Object.keys(zip.files).filter(n=>!zip.files[n].dir);const entry=names.find(n=>n.toLowerCase()==='index.html')||names.find(n=>n.toLowerCase().endsWith('/index.html'));
+ if(!entry)throw new Error('ZIP must contain an index.html file.');
+ const base=entry.includes('/')?entry.slice(0,entry.lastIndexOf('/')+1):'';const urls=new Map();
+ for(const name of names){if(name.toLowerCase().endsWith('.html'))continue;const data=await zip.file(name).async('blob');urls.set(name,URL.createObjectURL(new Blob([data],{type:mime(name)})));}
+ function resolveRef(ref,from){if(!ref||/^(data:|blob:|https?:|\/\/|#|mailto:|tel:|javascript:)/i.test(ref))return ref;const clean=ref.split(/[?#]/)[0],suffix=ref.slice(clean.length),full=cleanPath((from?from.slice(0,from.lastIndexOf('/')+1):base)+clean);return (urls.get(full)||urls.get(cleanPath(base+clean))||ref)+suffix;}
+ let html=await zip.file(entry).async('string');
+ html=html.replace(/(\b(?:src|href|poster|data-src)\s*=\s*)(["'])(.*?)\2/gi,(m,a,q,v)=>a+q+resolveRef(v,entry)+q);
+ html=html.replace(/url\((['"]?)([^)'"]+)\1\)/gi,(m,q,v)=>'url('+q+resolveRef(v,entry)+q+')');
+ stage.innerHTML='<iframe id="gameFrame" allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write"></iframe>';document.getElementById('gameFrame').srcdoc=html;say('Game loaded.');
+}
+(async()=>{try{const id=new URLSearchParams(location.search).get('id');if(!id)throw new Error('Game ID is missing.');const {data:item,error}=await client.from('game_submissions').select('id,title,description,game_file_path,status').eq('id',id).eq('status','approved').single();if(error||!item)throw new Error('Game not found or not approved.');titleBox.textContent=item.title;say('Downloading game…');const {data:blob,error:downloadError}=await client.storage.from('game-files').download(item.game_file_path);if(downloadError)throw downloadError;
+if(/\.html?$/i.test(item.game_file_path)){const url=URL.createObjectURL(blob);stage.innerHTML='<iframe id="gameFrame" allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write"></iframe>';document.getElementById('gameFrame').src=url;say('Game loaded.');}else if(/\.zip$/i.test(item.game_file_path)){await loadZip(blob);}else throw new Error('Unsupported game file. Upload HTML or ZIP.');}catch(e){say('Could not load game: '+(e.message||'Unknown error'));}})();
+</script></body></html>
