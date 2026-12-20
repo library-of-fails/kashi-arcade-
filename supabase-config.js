@@ -1,0 +1,4 @@
+
+const SUPABASE_URL = "https://kybpjdpritnakratkhnm.supabase.co";
+
+const SUPABASE_ANON_KEY = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imt5YnBqZHByaXRuYWtyYXRraG5tIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc3MDkyNzcsImV4cCI6MjExMzI4NTI3N30.R-ArL7bXCfK54SszrTvkGCcmuS4hRxqtpPCy2wRRKwA
