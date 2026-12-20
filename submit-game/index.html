@@ -9,17 +9,20 @@
 <script src="../supabase-config.js"></script>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#090b12;color:#fff;font-family:Arial,sans-serif;padding:25px 16px}
-main{max-width:520px;margin:35px auto;background:#141824;padding:25px;border:1px solid #293044;border-radius:18px}
-h1{margin-top:0;font-size:28px}
-p{color:#aab2c5;line-height:1.5}
-label{display:block;margin:18px 0 8px;font-weight:bold}
-input,textarea{width:100%;padding:13px;border-radius:9px;border:1px solid #343c50;background:#0c101a;color:white}
+:root{--bg:#080d16;--panel:#c5c9ce18;--line:#d9e3ef55;--gold:#d6bd83;--rose:#c58e9c;--silver:#d8dde4;--ink:#10131a;--blue:#203b67}
+body{margin:0;background:radial-gradient(ellipse at 15% 0%,#203b6744,transparent 48%),#080d16;color:#e8ebef;font-family:Arial,sans-serif;padding:25px 16px}
+main{max-width:580px;margin:35px auto;background:linear-gradient(145deg,#171e2b,#111722);padding:26px;border:1px solid var(--silver);outline:1px solid #203b67;outline-offset:4px;border-radius:18px;box-shadow:0 18px 55px #0009}
+h1{margin-top:0;font-size:29px;letter-spacing:.02em;color:#10131a;text-shadow:0 1px 0 #fff,0 0 14px #d6bd8366}
+p{color:#b8c0cc;line-height:1.55}
+label{display:block;margin:18px 0 8px;font-weight:bold;color:var(--gold);letter-spacing:.03em}
+input,textarea{width:100%;padding:13px;border-radius:9px;border:1px solid #d8dde477;background:#c8cdd218;color:#f4f5f7;outline:none}
+input:focus,textarea:focus{border-color:var(--gold);box-shadow:0 0 0 3px #d6bd8322}
 textarea{min-height:100px;resize:vertical}
-button{width:100%;padding:15px;border:0;border-radius:9px;background:#8b5cf6;color:white;font-weight:bold;font-size:16px;margin-top:22px}
+button{width:100%;padding:15px;border:1px solid var(--silver);border-radius:9px;background:linear-gradient(100deg,#b68e63,#c58e9c,#d6bd83);color:#11151d;font-weight:900;font-size:16px;margin-top:22px;cursor:pointer}
 button:disabled{opacity:.5}
-#message{margin-top:18px;line-height:1.5}
-a{color:#a78bfa}
+#message{margin-top:18px;line-height:1.5;color:#e0d2b8}
+#kaIdentity{color:var(--gold)}
+a{color:#d6bd83}
 </style>
 </head>
 <body>
@@ -34,8 +37,11 @@ a{color:#a78bfa}
 <label>Description</label>
 <textarea id="description" maxlength="1000" required></textarea>
 
-<label>Your name</label>
+<label>Player name</label>
 <input id="name" maxlength="20" readonly required placeholder="Connecting guest account…">
+
+<label>Contact details (email, Discord, or other way to reach you)</label>
+<textarea id="contact" maxlength="300" minlength="2" required placeholder="How can the arcade team contact you about your game?"></textarea>
 
 <label>Game file (.html or .zip, max 10 MB)</label>
 <input id="game" type="file" accept=".html,.zip" required>
@@ -63,6 +69,7 @@ form.addEventListener("submit", async (event) => {
 
   const title = document.getElementById("title").value.trim();
   const description = document.getElementById("description").value.trim();
+  const contactDetails = document.getElementById("contact").value.trim();
   let name = "";
   const game = document.getElementById("game").files[0];
   const thumbnail = document.getElementById("thumbnail").files[0];
@@ -70,8 +77,8 @@ form.addEventListener("submit", async (event) => {
   const validGame = /\.(html|zip)$/i.test(game?.name || "");
   const validThumbnail = ["image/png","image/jpeg","image/webp"].includes(thumbnail?.type);
 
-  if (!title || !description || !game || !thumbnail) {
-    message.textContent = "Please complete every field.";
+  if (!title || !description || !contactDetails || !game || !thumbnail) {
+    message.textContent = "Please complete every field, including contact details.";
     return;
   }
 
@@ -121,6 +128,17 @@ form.addEventListener("submit", async (event) => {
       }).select("id").single();
 
     if (result.error) throw result.error;
+    const contactResult = await client.from("game_submission_contacts").insert({
+      submission_id: result.data.id,
+      submitted_by_user_id: window.KASHI_ARCADE.user.id,
+      contact_details: contactDetails
+    });
+    if (contactResult.error) {
+      await client.from("game_submissions").delete().eq("id", result.data.id);
+      await client.storage.from("game-files").remove([gamePath]);
+      await client.storage.from("game-thumbnails").remove([imagePath]);
+      throw contactResult.error;
+    }
     await window.KASHI_ARCADE.track("game_submit", result.data.id, {title});
 
     message.textContent = "Game submitted successfully! It is waiting for admin review.";
