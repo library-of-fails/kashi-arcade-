@@ -9,10 +9,7 @@
 *{box-sizing:border-box}body{margin:0;background:#090b12;color:#f4f6fb;font:15px/1.5 system-ui,sans-serif}
 header{padding:12px 16px;border-bottom:1px solid #293044;display:flex;align-items:center;justify-content:space-between;gap:12px}
 a{color:#65e6dc;text-decoration:none;font-weight:700}h1{font-size:18px;margin:0}
-#account{padding:12px 16px;background:#101522;border-bottom:1px solid #293044;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-input,button{font:inherit;border-radius:8px;padding:9px 11px;border:1px solid #39445b;background:#0b1020;color:#fff}
-button{background:#176e69;border:0;font-weight:700;cursor:pointer}
-#account input{width:190px;max-width:55vw}#status{padding:10px 16px;color:#aab2c5}
+#kaIdentity{font-size:12px}#status{padding:10px 16px;color:#aab2c5}
 #layout{display:grid;grid-template-columns:minmax(0,1fr) 270px;min-height:calc(100dvh - 160px)}
 #stage{min-height:450px;background:#05070b}iframe{width:100%;height:100%;min-height:450px;border:0;background:#fff}
 aside{padding:14px;background:#101522;border-left:1px solid #293044}aside h2{font-size:16px;margin:0 0 10px}
@@ -21,42 +18,33 @@ aside{padding:14px;background:#101522;border-left:1px solid #293044}aside h2{fon
 </style>
 </head>
 <body>
-<header><a href="./">← KASHI ARCADE</a><h1 id="title">Loading game…</h1></header>
-<section id="account"><span id="player">Guest player</span><input id="nickname" maxlength="20" minlength="3" placeholder="Choose nickname"><button id="saveName">Save nickname</button><span id="authNote" class="muted">Connecting…</span></section>
+<header><a href="./">← KASHI ARCADE</a><h1 id="title">Loading game…</h1><span id="kaIdentity"></span></header>
 <div id="status">Preparing your game…</div>
 <div id="layout"><main id="stage"></main><aside><h2>Leaderboard</h2><ol id="scores"><li class="muted">Loading scores…</li></ol><p class="muted">Scores are saved when the game sends them to KASHI ARCADE.</p></aside></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="./supabase-config.js"></script>
+<script src="./supabase-config.js"></script><script src="./arcade-auth.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script>
 const statusBox=document.getElementById('status'),stage=document.getElementById('stage'),titleBox=document.getElementById('title');
-const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+const client=window.KASHI_ARCADE.client;
 let currentUser=null,currentGameId=null,gameFrame=null;
 function say(s){statusBox.textContent=s}
 function createFrame(){stage.innerHTML='<iframe id="gameFrame" allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write"></iframe>';gameFrame=document.getElementById('gameFrame');return gameFrame}
 function addScoreBridge(html){
- const bridge='<script>(function(){window.KASHI_ARCADE={submitScore:function(score){parent.postMessage({type:"KASHI_ARCADE_SCORE",score:Number(score)}, "*")}}})();<\/script>';
+ const bridge='<script>(function(){window.KASHI_ARCADE={submitScore:function(score){parent.postMessage({type:"KASHI_ARCADE_SCORE",score:Number(score)}, "*")},track:function(eventType,details){parent.postMessage({type:"KASHI_ARCADE_EVENT",eventType:eventType,details:details||{}}, "*")}}})();<\/script>';
  if(/<head[^>]*>/i.test(html))return html.replace(/<head[^>]*>/i,m=>m+bridge);
  if(/<body[^>]*>/i.test(html))return html.replace(/<body[^>]*>/i,m=>m+bridge);
  return bridge+html;
 }
 async function saveScore(score){
- if(!currentUser){say('Enable Anonymous Sign-Ins in Supabase to save scores.');return}
- if(!Number.isSafeInteger(score)||score<0||score>1000000000){say('Game sent an invalid score.');return}
- const {error}=await client.from('arcade_scores').insert({game_id:currentGameId,user_id:currentUser.id,score});
- if(error){say('Could not save score: '+error.message);return}
- say('Score saved: '+score);await loadLeaderboard();
+ try{await window.KASHI_ARCADE.submitScore(currentGameId,score);say('Score saved: '+Math.floor(score));await loadLeaderboard();}
+ catch(error){say('Could not save score: '+(error.message||'Unknown error'));}
 }
 window.addEventListener('message',e=>{
- if(!gameFrame||e.source!==gameFrame.contentWindow||!e.data||e.data.type!=='KASHI_ARCADE_SCORE')return;
- saveScore(Number(e.data.score));
+ if(!gameFrame||e.source!==gameFrame.contentWindow||!e.data)return;
+ if(e.data.type==='KASHI_ARCADE_SCORE')saveScore(Number(e.data.score));
+ if(e.data.type==='KASHI_ARCADE_EVENT'&&e.data.eventType==='game_complete')window.KASHI_ARCADE.track('game_complete',currentGameId,e.data.details||{});
 });
-async function loadProfile(){
- const {data,error}=await client.from('arcade_profiles').select('nickname').eq('user_id',currentUser.id).single();
- if(error)throw error;
- document.getElementById('nickname').value=data.nickname;
- document.getElementById('player').textContent='Player: '+data.nickname;
-}
 async function loadLeaderboard(){
  const list=document.getElementById('scores');
  const {data,error}=await client.from('arcade_scores').select('score,created_at,arcade_profiles(nickname)').eq('game_id',currentGameId).order('score',{ascending:false}).limit(10);
@@ -65,24 +53,9 @@ async function loadLeaderboard(){
  if(!data||!data.length){list.innerHTML='<li class="muted">No scores yet. Be first!</li>';return}
  data.forEach(row=>{const li=document.createElement('li');li.textContent=(row.arcade_profiles?.nickname||'Player')+' — '+Number(row.score).toLocaleString();list.appendChild(li)});
 }
-document.getElementById('saveName').addEventListener('click',async()=>{
- if(!currentUser){document.getElementById('authNote').textContent='Guest sign-in is not enabled yet.';return}
- const nickname=document.getElementById('nickname').value.trim();
- if(!/^[A-Za-z0-9 _-]{3,20}$/.test(nickname)){document.getElementById('authNote').textContent='Use 3–20 letters, numbers, spaces, _ or -.';return}
- const {error}=await client.from('arcade_profiles').update({nickname}).eq('user_id',currentUser.id);
- document.getElementById('authNote').textContent=error?(error.code==='23505'?'That nickname is already taken.':error.message):'Nickname saved.';
- if(!error){document.getElementById('player').textContent='Player: '+nickname;await loadLeaderboard()}
-});
 async function startGuest(){
- let {data:{session}}=await client.auth.getSession();
- if(!session){
-  const result=await client.auth.signInAnonymously();
-  if(result.error){document.getElementById('authNote').textContent='Guest login is not enabled. Turn on Supabase → Authentication → Sign In / Providers → Anonymous Sign-Ins.';return}
-  session=result.data.session;
- }
- currentUser=session.user;
- document.getElementById('authNote').textContent='Guest account active';
- await loadProfile();
+ await window.KASHI_ARCADE.ready;
+ currentUser=window.KASHI_ARCADE.user;
 }
 function mime(path){const ext=path.split('.').pop().toLowerCase();return ({html:'text/html',htm:'text/html',js:'text/javascript',mjs:'text/javascript',css:'text/css',json:'application/json',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',svg:'image/svg+xml',mp3:'audio/mpeg',ogg:'audio/ogg',wav:'audio/wav',mp4:'video/mp4',webm:'video/webm',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',wasm:'application/wasm'})[ext]||'application/octet-stream'}
 function cleanPath(path){const parts=[];for(const p of path.replace(/\\/g,'/').split('/')){if(!p||p==='.')continue;if(p==='..')parts.pop();else parts.push(p)}return parts.join('/')}
@@ -105,7 +78,7 @@ async function loadZip(blob){
   const id=new URLSearchParams(location.search).get('id');if(!id)throw new Error('Game ID is missing.');currentGameId=id;
   const {data:item,error}=await client.from('game_submissions').select('id,title,description,game_file_path,status').eq('id',id).eq('status','approved').single();
   if(error||!item)throw new Error('Game not found or not approved.');
-  titleBox.textContent=item.title;await loadLeaderboard();
+  titleBox.textContent=item.title;await window.KASHI_ARCADE.track('game_launch',currentGameId,{title:item.title});await loadLeaderboard();
   say('Downloading game…');const {data:blob,error:downloadError}=await client.storage.from('game-files').download(item.game_file_path);
   if(downloadError)throw downloadError;
   if(/\.html?$/i.test(item.game_file_path))await loadHtml(blob);
