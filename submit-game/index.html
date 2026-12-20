@@ -70,7 +70,7 @@ form.addEventListener("submit", async (event) => {
   const validGame = /\.(html|zip)$/i.test(game?.name || "");
   const validThumbnail = ["image/png","image/jpeg","image/webp"].includes(thumbnail?.type);
 
-  if (!title || !description || !name || !game || !thumbnail) {
+  if (!title || !description || !game || !thumbnail) {
     message.textContent = "Please complete every field.";
     return;
   }
@@ -125,6 +125,7 @@ form.addEventListener("submit", async (event) => {
 
     message.textContent = "Game submitted successfully! It is waiting for admin review.";
     form.reset();
+    document.getElementById("name").value = window.KASHI_ARCADE.nickname;
   } catch (error) {
     message.textContent = "Submission failed: " + (error.message || "Please try again.");
   } finally {
