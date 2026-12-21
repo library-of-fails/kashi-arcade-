@@ -111,9 +111,11 @@
       await api.track('site_visit',null,{path:location.pathname});
       document.dispatchEvent(new CustomEvent('kashi:ready',{detail:{user:api.user,nickname:api.nickname}}));
       returnAfterLogin();
+      return true;
     }catch(e){
       errorBox.textContent=e.message||'Guest sign-in failed. Check Supabase Anonymous Sign-Ins.';
       button.disabled=false;
+      return false;
     }
   }
   api.ready=new Promise((resolve,reject)=>{
@@ -132,7 +134,7 @@
           gate.hidden=true;setIdentity();
           await api.track('site_visit',null,{path:location.pathname});
           document.dispatchEvent(new CustomEvent('kashi:ready',{detail:{user:api.user,nickname:api.nickname}}));
-          resolve(api);
+          resolve(api);returnAfterLogin();
         }else{
           const rememberedName=savedGuestName();
           if(rememberedName){
@@ -149,7 +151,7 @@
             saveGuestName(api.nickname);setIdentity();
             await api.track('site_visit',null,{path:location.pathname});
             document.dispatchEvent(new CustomEvent('kashi:ready',{detail:{user:api.user,nickname:api.nickname}}));
-            resolve(api);
+            resolve(api);returnAfterLogin();
           }else if(!isHome){
             try{localStorage.setItem(RETURN_KEY,location.pathname+location.search+location.hash)}catch(e){}
             location.replace(basePath);
@@ -160,8 +162,8 @@
             document.getElementById('kaContinue').addEventListener('click',async()=>{
               const nickname=nameInput.value.trim();
               if(!validName(nickname)){document.getElementById('kaError').textContent='Choose 3–20 letters, numbers, spaces, _ or -.';return}
-              await activate(nickname);
-              if(api.user)resolve(api);
+              const activated=await activate(nickname);
+              if(activated)resolve(api);
             });
           }
         }
