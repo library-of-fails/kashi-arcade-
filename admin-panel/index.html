@@ -135,7 +135,7 @@ async function loadPlayers(){
   card.append(h,info,gameNames);playersList.append(card);
  }
 }
-async function publicFile(bucket,path){if(!path)return null;const {data}=client.storage.from(bucket).getPublicUrl(path);return data.publicUrl;}
+async function publicFile(bucket,path){if(!path)return null;if(bucket==="game-files"){const {data,error}=await client.storage.from(bucket).createSignedUrl(path,3600);return error?null:data.signedUrl;}const {data}=client.storage.from(bucket).getPublicUrl(path);return data.publicUrl;}
 async function updateStatus(id,status){
  if(!confirm("Change this submission to "+status+"?"))return;
  const {error}=await client.from("game_submissions").update({status}).eq("id",id);
