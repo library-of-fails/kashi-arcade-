@@ -30,7 +30,8 @@
   const isHome=location.pathname===basePath||location.pathname===basePath+'index.html';
   const savedGuestName=()=>{try{return localStorage.getItem(GUEST_NAME_KEY)||''}catch(e){return ''}};
   const saveGuestName=name=>{try{if(name)localStorage.setItem(GUEST_NAME_KEY,name)}catch(e){}};
-  const returnAfterLogin=()=>{try{const target=localStorage.getItem(RETURN_KEY);if(target&&target.startsWith(basePath)&&target!==location.pathname){localStorage.removeItem(RETURN_KEY);location.replace(target)}}catch(e){}};
+  const returnAfterLogin=()=>{try{const target=localStorage.getItem(RETURN_KEY);if(target&&target.startsWith(basePath)&&target!==location.pathname+location.search){localStorage.removeItem(RETURN_KEY);location.replace(target)}}catch(e){}};
+  const sendToHomeForLogin=()=>{try{localStorage.setItem(RETURN_KEY,location.pathname+location.search)}catch(e){};location.replace(basePath)};
   const allowedEvents=new Set(['site_visit','game_launch','game_complete','score_submit','game_submit','nickname_update']);
   const validName=s=>/^[A-Za-z0-9_ -]{3,20}$/.test(s);
   function setIdentity(){
@@ -170,11 +171,13 @@
             document.dispatchEvent(new CustomEvent('kashi:ready',{detail:{user:api.user,nickname:api.nickname}}));
             resolve(api);returnAfterLogin();
           }else{
+            if(!isHome){sendToHomeForLogin();return;}
             showGate(rememberedName);
           }
         }
       }catch(e){
         console.error('KASHI authentication:',e);
+        if(!isHome){sendToHomeForLogin();return;}
         showGate(savedGuestName());
         document.getElementById('kaError').textContent=e.message||'Authentication could not start.';
       }
