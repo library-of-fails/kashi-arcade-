@@ -177,7 +177,6 @@
         console.error('KASHI authentication:',e);
         showGate(savedGuestName());
         document.getElementById('kaError').textContent=e.message||'Authentication could not start.';
-        reject(e);
       }
     })();
   });
