@@ -99,8 +99,9 @@ form.addEventListener("submit", async (event) => {
   message.textContent = "Uploading your game...";
 
   const id = crypto.randomUUID();
-  const gamePath = id + "/" + game.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-  const imagePath = id + "/" + thumbnail.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const ownerFolder = window.KASHI_ARCADE.user.id + "/" + id + "/";
+  const gamePath = ownerFolder + game.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const imagePath = ownerFolder + thumbnail.name.replace(/[^a-zA-Z0-9._-]/g, "_");
 
   try {
     const gameUpload = await client.storage
