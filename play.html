@@ -29,7 +29,7 @@ const statusBox=document.getElementById('status'),stage=document.getElementById(
 const client=window.KASHI_ARCADE.client;
 let currentUser=null,currentGameId=null,gameFrame=null;
 function say(s){statusBox.textContent=s}
-function createFrame(){stage.innerHTML='<iframe id="gameFrame" allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write"></iframe>';gameFrame=document.getElementById('gameFrame');return gameFrame}
+function createFrame(){stage.innerHTML='<iframe id="gameFrame" allow="fullscreen; autoplay; gamepad" referrerpolicy="no-referrer"></iframe>';gameFrame=document.getElementById('gameFrame');gameFrame.setAttribute('sandbox','allow-scripts allow-forms allow-pointer-lock allow-modals allow-downloads');return gameFrame}
 function addScoreBridge(html){
  const bridge='<script>(function(){window.KASHI_ARCADE={submitScore:function(score){parent.postMessage({type:"KASHI_ARCADE_SCORE",score:Number(score)}, "*")},track:function(eventType,details){parent.postMessage({type:"KASHI_ARCADE_EVENT",eventType:eventType,details:details||{}}, "*")}}})();<\/script>';
  if(/<head[^>]*>/i.test(html))return html.replace(/<head[^>]*>/i,m=>m+bridge);
