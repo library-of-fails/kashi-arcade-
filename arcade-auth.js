@@ -23,6 +23,14 @@
   document.body.appendChild(gate);
 
   const api={client:null,user:null,profile:null,nickname:null,ready:null};
+  const GUEST_NAME_KEY='kashi-arcade-guest-name-v1';
+  const RETURN_KEY='kashi-arcade-return-to-v1';
+  const scriptUrl=document.currentScript&&document.currentScript.src;
+  const basePath=scriptUrl?new URL('.',scriptUrl).pathname:'/kashi-arcade-/';
+  const isHome=location.pathname===basePath||location.pathname===basePath+'index.html';
+  const savedGuestName=()=>{try{return localStorage.getItem(GUEST_NAME_KEY)||''}catch(e){return ''}};
+  const saveGuestName=name=>{try{if(name)localStorage.setItem(GUEST_NAME_KEY,name)}catch(e){}};
+  const returnAfterLogin=()=>{try{const target=localStorage.getItem(RETURN_KEY);if(target&&target.startsWith(basePath)&&target!==location.pathname){localStorage.removeItem(RETURN_KEY);location.replace(target)}}catch(e){}};
   const allowedEvents=new Set(['site_visit','game_launch','game_complete','score_submit','game_submit','nickname_update']);
   const validName=s=>/^[A-Za-z0-9_ -]{3,20}$/.test(s);
   function setIdentity(){
@@ -67,7 +75,7 @@
     const nickname=String(value||'').trim();
     if(!validName(nickname))return {error:'Use 3–20 letters, numbers, spaces, underscores or hyphens.'};
     const {error}=await api.client.from('arcade_profiles').update({nickname}).eq('user_id',api.user.id);
-    if(!error){api.nickname=nickname;api.profile={...(api.profile||{}),nickname};await api.track('nickname_update',null,{source:'profile'});setIdentity();}
+    if(!error){api.nickname=nickname;api.profile={...(api.profile||{}),nickname};saveGuestName(nickname);await api.track('nickname_update',null,{source:'profile'});setIdentity();}
     return {error};
   };
   api.submitScore=async function(gameId,score){
@@ -98,9 +106,11 @@
         if(changed.error)throw changed.error;
         api.nickname=nickname;api.profile.nickname=nickname;
       }
+      saveGuestName(api.nickname);
       gate.hidden=true;setIdentity();
       await api.track('site_visit',null,{path:location.pathname});
       document.dispatchEvent(new CustomEvent('kashi:ready',{detail:{user:api.user,nickname:api.nickname}}));
+      returnAfterLogin();
     }catch(e){
       errorBox.textContent=e.message||'Guest sign-in failed. Check Supabase Anonymous Sign-Ins.';
       button.disabled=false;
@@ -110,26 +120,50 @@
     (async()=>{
       try{
         if(!window.supabase||typeof SUPABASE_URL==='undefined'||typeof SUPABASE_ANON_KEY==='undefined')throw new Error('Arcade authentication configuration is missing.');
-        api.client=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+        const authOptions={persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'sb-kybpjdpritnakratkhnm-auth-token'};
+        try{authOptions.storage=window.localStorage}catch(e){}
+        api.client=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:authOptions});
         const {data:{session},error}=await api.client.auth.getSession();
         if(error)throw error;
         if(session){
           api.user=session.user;
           await readProfile();
+          saveGuestName(api.nickname);
           gate.hidden=true;setIdentity();
           await api.track('site_visit',null,{path:location.pathname});
           document.dispatchEvent(new CustomEvent('kashi:ready',{detail:{user:api.user,nickname:api.nickname}}));
           resolve(api);
         }else{
-          gate.hidden=false;
-          const nameInput=document.getElementById('kaNickname');
-          nameInput.value='Player'+Math.random().toString(36).slice(2,8).toUpperCase();
-          document.getElementById('kaContinue').addEventListener('click',async()=>{
-            const nickname=nameInput.value.trim();
-            if(!validName(nickname)){document.getElementById('kaError').textContent='Choose 3–20 letters, numbers, spaces, _ or -.';return}
-            await activate(nickname);
-            if(api.user)resolve(api);
-          });
+          const rememberedName=savedGuestName();
+          if(rememberedName){
+            gate.hidden=true;
+            const result=await api.client.auth.signInAnonymously();
+            if(result.error)throw result.error;
+            api.user=result.data.user;
+            await readProfile();
+            if(api.nickname!==rememberedName){
+              const changed=await api.client.from('arcade_profiles').update({nickname:rememberedName}).eq('user_id',api.user.id);
+              if(changed.error)throw changed.error;
+              api.nickname=rememberedName;api.profile.nickname=rememberedName;
+            }
+            saveGuestName(api.nickname);setIdentity();
+            await api.track('site_visit',null,{path:location.pathname});
+            document.dispatchEvent(new CustomEvent('kashi:ready',{detail:{user:api.user,nickname:api.nickname}}));
+            resolve(api);
+          }else if(!isHome){
+            try{localStorage.setItem(RETURN_KEY,location.pathname+location.search+location.hash)}catch(e){}
+            location.replace(basePath);
+          }else{
+            gate.hidden=false;
+            const nameInput=document.getElementById('kaNickname');
+            nameInput.value='Player'+Math.random().toString(36).slice(2,8).toUpperCase();
+            document.getElementById('kaContinue').addEventListener('click',async()=>{
+              const nickname=nameInput.value.trim();
+              if(!validName(nickname)){document.getElementById('kaError').textContent='Choose 3–20 letters, numbers, spaces, _ or -.';return}
+              await activate(nickname);
+              if(api.user)resolve(api);
+            });
+          }
         }
       }catch(e){gate.hidden=false;document.getElementById('kaError').textContent=e.message||'Authentication could not start.';reject(e);}
     })();
