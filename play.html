@@ -24,7 +24,7 @@ aside{padding:14px;background:#101522;border-left:1px solid #293044}aside h2{fon
 <div id="layout"><main id="stage"></main><aside><h2>Leaderboard</h2><ol id="scores"><li class="muted">Loading scores…</li></ol><p class="muted">Scores are saved when the game sends them to KASHI ARCADE.</p></aside></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1"></script>
 <script src="./supabase-config.js"></script><script src="./arcade-auth.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.2/dist/jszip.min.js"></script>
 <script>
 const statusBox=document.getElementById('status'),stage=document.getElementById('stage'),titleBox=document.getElementById('title');
 const client=window.KASHI_ARCADE.client;
@@ -63,6 +63,8 @@ function cleanPath(path){const parts=[];for(const p of path.replace(/\\/g,'/').s
 async function loadHtml(blob){say('Opening HTML game…');const html=addScoreBridge(await blob.text());const frame=createFrame();frame.srcdoc=html;say('Game loaded.')}
 async function loadZip(blob){
  say('Opening ZIP game…');const zip=await JSZip.loadAsync(blob),names=Object.keys(zip.files).filter(n=>!zip.files[n].dir);
+ const unsafeName=names.find(name=>{const normalized=name.replace(/\\\\/g,'/');return normalized.startsWith('/')||/^[a-zA-Z]:\\//.test(normalized)||normalized.split('/').some(part=>part==='..');});
+ if(unsafeName)throw new Error('ZIP contains an unsafe file path.');
  const entry=names.find(n=>n.toLowerCase()==='index.html')||names.find(n=>n.toLowerCase().endsWith('/index.html'));
  if(!entry)throw new Error('ZIP must contain an index.html file.');
  const base=entry.includes('/')?entry.slice(0,entry.lastIndexOf('/')+1):'',urls=new Map();
