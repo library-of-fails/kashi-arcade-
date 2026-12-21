@@ -117,7 +117,7 @@
         session=result.data.session;
       }
       api.user=session.user;
-      await readProfile();
+      try{await readProfile()}catch(profileError){console.warn('KASHI profile lookup failed; keeping the restored guest session:',profileError.message||profileError);api.profile=null;api.nickname=savedGuestName()||'Player'}
       if(nickname&&nickname!==api.nickname){
         const changed=await api.client.from('arcade_profiles').update({nickname}).eq('user_id',api.user.id);
         if(changed.error)throw changed.error;
@@ -147,7 +147,7 @@
         if(error)throw error;
         if(session){
           api.user=session.user;
-          await readProfile();
+          try{await readProfile()}catch(profileError){console.warn('KASHI profile lookup failed; keeping the restored guest session:',profileError.message||profileError);api.profile=null;api.nickname=savedGuestName()||'Player'}
           saveGuestName(api.nickname);
           gate.hidden=true;setIdentity();
           await api.track('site_visit',null,{path:location.pathname});
