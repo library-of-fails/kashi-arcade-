@@ -167,7 +167,18 @@
             });
           }
         }
-      }catch(e){gate.hidden=false;document.getElementById('kaError').textContent=e.message||'Authentication could not start.';reject(e);}
+      }catch(e){
+        console.error('KASHI authentication:',e);
+        if(!isHome){
+          try{localStorage.setItem(RETURN_KEY,location.pathname+location.search+location.hash)}catch(storageError){}
+          gate.hidden=true;
+          location.replace(basePath);
+        }else{
+          gate.hidden=false;
+          document.getElementById('kaError').textContent=e.message||'Authentication could not start.';
+        }
+        reject(e);
+      }
     })();
   });
   window.KASHI_ARCADE=api;
