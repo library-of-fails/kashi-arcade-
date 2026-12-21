@@ -119,9 +119,13 @@
       api.user=session.user;
       try{await readProfile()}catch(profileError){console.warn('KASHI profile lookup failed; keeping the restored guest session:',profileError.message||profileError);api.profile=null;api.nickname=savedGuestName()||'Player'}
       if(nickname&&nickname!==api.nickname){
+        // A profile lookup/update must never invalidate an already-created
+        // Supabase guest session. Keep the identity locally if the profile
+        // row is temporarily unavailable, and retry profile sync later.
         const changed=await api.client.from('arcade_profiles').update({nickname}).eq('user_id',api.user.id);
-        if(changed.error)throw changed.error;
-        api.nickname=nickname;api.profile.nickname=nickname;
+        if(changed.error)console.warn('KASHI nickname sync deferred:',changed.error.message||changed.error);
+        api.nickname=nickname;
+        api.profile={...(api.profile||{}),nickname};
       }
       saveGuestName(api.nickname);
       gate.hidden=true;setIdentity();
