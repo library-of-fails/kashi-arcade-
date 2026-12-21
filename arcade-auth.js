@@ -88,6 +88,22 @@
     await api.track('game_complete',gameId,{score:value});
     return {success:true,score:value,user_id:api.user.id,nickname:api.nickname};
   };
+  function showGate(prefill=''){
+    gate.hidden=false;
+    const nameInput=document.getElementById('kaNickname');
+    if(prefill)nameInput.value=prefill;
+    else if(!nameInput.value)nameInput.value='Player'+Math.random().toString(36).slice(2,8).toUpperCase();
+    const button=document.getElementById('kaContinue');
+    if(button.dataset.bound==='1')return;
+    button.dataset.bound='1';
+    button.addEventListener('click',async()=>{
+      const nickname=nameInput.value.trim();
+      if(!validName(nickname)){document.getElementById('kaError').textContent='Choose 3–20 letters, numbers, spaces, _ or -.';return}
+      const activated=await activate(nickname);
+      if(activated)resolveReady();
+    });
+  }
+  let resolveReady=()=>{};
   async function activate(nickname){
     const button=document.getElementById('kaContinue'),errorBox=document.getElementById('kaError');
     button.disabled=true;errorBox.textContent='Connecting your guest account…';
@@ -119,6 +135,7 @@
     }
   }
   api.ready=new Promise((resolve,reject)=>{
+    resolveReady=()=>resolve(api);
     (async()=>{
       try{
         if(!window.supabase||typeof SUPABASE_URL==='undefined'||typeof SUPABASE_ANON_KEY==='undefined')throw new Error('Arcade authentication configuration is missing.');
@@ -152,31 +169,14 @@
             await api.track('site_visit',null,{path:location.pathname});
             document.dispatchEvent(new CustomEvent('kashi:ready',{detail:{user:api.user,nickname:api.nickname}}));
             resolve(api);returnAfterLogin();
-          }else if(!isHome){
-            try{localStorage.setItem(RETURN_KEY,location.pathname+location.search+location.hash)}catch(e){}
-            location.replace(basePath);
           }else{
-            gate.hidden=false;
-            const nameInput=document.getElementById('kaNickname');
-            nameInput.value='Player'+Math.random().toString(36).slice(2,8).toUpperCase();
-            document.getElementById('kaContinue').addEventListener('click',async()=>{
-              const nickname=nameInput.value.trim();
-              if(!validName(nickname)){document.getElementById('kaError').textContent='Choose 3–20 letters, numbers, spaces, _ or -.';return}
-              const activated=await activate(nickname);
-              if(activated)resolve(api);
-            });
+            showGate(rememberedName);
           }
         }
       }catch(e){
         console.error('KASHI authentication:',e);
-        if(!isHome){
-          try{localStorage.setItem(RETURN_KEY,location.pathname+location.search+location.hash)}catch(storageError){}
-          gate.hidden=true;
-          location.replace(basePath);
-        }else{
-          gate.hidden=false;
-          document.getElementById('kaError').textContent=e.message||'Authentication could not start.';
-        }
+        showGate(savedGuestName());
+        document.getElementById('kaError').textContent=e.message||'Authentication could not start.';
         reject(e);
       }
     })();
