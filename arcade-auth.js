@@ -171,13 +171,16 @@
             document.dispatchEvent(new CustomEvent('kashi:ready',{detail:{user:api.user,nickname:api.nickname}}));
             resolve(api);returnAfterLogin();
           }else{
-            if(!isHome){sendToHomeForLogin();return;}
+            // Keep the guest gate on the page the player requested. Never bounce
+            // game links back to the homepage; this avoids redirect loops and
+            // preserves the intended game route while the guest signs in.
             showGate(rememberedName);
           }
         }
       }catch(e){
         console.error('KASHI authentication:',e);
-        if(!isHome){sendToHomeForLogin();return;}
+        // Authentication errors should be shown on the current page, not
+        // redirected to the homepage where players can get trapped.
         showGate(savedGuestName());
         document.getElementById('kaError').textContent=e.message||'Authentication could not start.';
       }
