@@ -41,8 +41,11 @@ a{color:#d6bd83}
 <label>Player name</label>
 <input id="name" maxlength="20" readonly required placeholder="Connecting guest account…">
 
-<label>Contact details (email, Discord, or other way to reach you)</label>
-<textarea id="contact" maxlength="300" minlength="2" required placeholder="How can the arcade team contact you about your game?"></textarea>
+<label for="email">Contact email (required)</label>
+<input id="email" type="email" maxlength="254" autocomplete="email" inputmode="email" required placeholder="you@example.com">
+
+<label for="contact">Other contact details (optional)</label>
+<textarea id="contact" maxlength="300" placeholder="Optional: Discord username or another way to reach you"></textarea>
 
 <label>Game file (.html or .zip, max 10 MB)</label>
 <input id="game" type="file" accept=".html,.zip" required>
@@ -70,7 +73,9 @@ form.addEventListener("submit", async (event) => {
 
   const title = document.getElementById("title").value.trim();
   const description = document.getElementById("description").value.trim();
-  const contactDetails = document.getElementById("contact").value.trim();
+  const email = document.getElementById("email").value.trim().toLowerCase();
+  const otherContact = document.getElementById("contact").value.trim();
+  const contactDetails = "Email: " + email + (otherContact ? " | Other: " + otherContact : "");
   let name = "";
   const game = document.getElementById("game").files[0];
   const thumbnail = document.getElementById("thumbnail").files[0];
@@ -78,8 +83,13 @@ form.addEventListener("submit", async (event) => {
   const validGame = /\.(html|zip)$/i.test(game?.name || "");
   const validThumbnail = ["image/png","image/jpeg","image/webp"].includes(thumbnail?.type);
 
-  if (!title || !description || !contactDetails || !game || !thumbnail) {
-    message.textContent = "Please complete every field, including contact details.";
+  if (!title || !description || !email || !game || !thumbnail) {
+    message.textContent = "Please complete all required fields, including your contact email.";
+    return;
+  }
+
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) {
+    message.textContent = "Enter a valid contact email address.";
     return;
   }
 
@@ -103,6 +113,9 @@ form.addEventListener("submit", async (event) => {
   const ownerFolder = window.KASHI_ARCADE.user.id + "/" + id + "/";
   const gamePath = ownerFolder + game.name.replace(/[^a-zA-Z0-9._-]/g, "_");
   const imagePath = ownerFolder + thumbnail.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+  let gameUploaded = false;
+  let imageUploaded = false;
+  let submissionId = null;
 
   try {
     const gameUpload = await client.storage
@@ -110,12 +123,14 @@ form.addEventListener("submit", async (event) => {
       .upload(gamePath, game, { upsert: false });
 
     if (gameUpload.error) throw gameUpload.error;
+    gameUploaded = true;
 
     const imageUpload = await client.storage
       .from("game-thumbnails")
       .upload(imagePath, thumbnail, { upsert: false });
 
     if (imageUpload.error) throw imageUpload.error;
+    imageUploaded = true;
 
     const result = await client
       .from("game_submissions")
@@ -130,6 +145,7 @@ form.addEventListener("submit", async (event) => {
       }).select("id").single();
 
     if (result.error) throw result.error;
+    submissionId = result.data.id;
     const contactResult = await client.from("game_submission_contacts").insert({
       submission_id: result.data.id,
       submitted_by_user_id: window.KASHI_ARCADE.user.id,
@@ -137,8 +153,7 @@ form.addEventListener("submit", async (event) => {
     });
     if (contactResult.error) {
       await client.from("game_submissions").delete().eq("id", result.data.id);
-      await client.storage.from("game-files").remove([gamePath]);
-      await client.storage.from("game-thumbnails").remove([imagePath]);
+      submissionId = null;
       throw contactResult.error;
     }
     await window.KASHI_ARCADE.track("game_submit", result.data.id, {title});
@@ -147,6 +162,11 @@ form.addEventListener("submit", async (event) => {
     form.reset();
     document.getElementById("name").value = window.KASHI_ARCADE.nickname;
   } catch (error) {
+    if (submissionId) {
+      await client.from("game_submissions").delete().eq("id", submissionId);
+    }
+    if (gameUploaded) await client.storage.from("game-files").remove([gamePath]);
+    if (imageUploaded) await client.storage.from("game-thumbnails").remove([imagePath]);
     message.textContent = "Submission failed: " + (error.message || "Please try again.");
   } finally {
     button.disabled = false;
