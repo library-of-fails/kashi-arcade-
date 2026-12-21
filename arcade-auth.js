@@ -24,14 +24,11 @@
 
   const api={client:null,user:null,profile:null,nickname:null,ready:null};
   const GUEST_NAME_KEY='kashi-arcade-guest-name-v1';
-  const RETURN_KEY='kashi-arcade-return-to-v1';
   const scriptUrl=document.currentScript&&document.currentScript.src;
   const basePath=scriptUrl?new URL('.',scriptUrl).pathname:'/kashi-arcade-/';
   const isHome=location.pathname===basePath||location.pathname===basePath+'index.html';
   const savedGuestName=()=>{try{return localStorage.getItem(GUEST_NAME_KEY)||''}catch(e){return ''}};
   const saveGuestName=name=>{try{if(name)localStorage.setItem(GUEST_NAME_KEY,name)}catch(e){}};
-  const returnAfterLogin=()=>{try{const target=localStorage.getItem(RETURN_KEY);if(target&&target.startsWith(basePath)&&target!==location.pathname+location.search){localStorage.removeItem(RETURN_KEY);location.replace(target)}}catch(e){}};
-  const sendToHomeForLogin=()=>{try{localStorage.setItem(RETURN_KEY,location.pathname+location.search)}catch(e){};location.replace(basePath)};
   const allowedEvents=new Set(['site_visit','game_launch','game_complete','score_submit','game_submit','nickname_update']);
   const validName=s=>/^[A-Za-z0-9_ -]{3,20}$/.test(s);
   function setIdentity(){
@@ -127,7 +124,6 @@
       gate.hidden=true;setIdentity();
       await api.track('site_visit',null,{path:location.pathname});
       document.dispatchEvent(new CustomEvent('kashi:ready',{detail:{user:api.user,nickname:api.nickname}}));
-      returnAfterLogin();
       return true;
     }catch(e){
       errorBox.textContent=e.message||'Guest sign-in failed. Check Supabase Anonymous Sign-Ins.';
@@ -152,7 +148,7 @@
           gate.hidden=true;setIdentity();
           await api.track('site_visit',null,{path:location.pathname});
           document.dispatchEvent(new CustomEvent('kashi:ready',{detail:{user:api.user,nickname:api.nickname}}));
-          resolve(api);returnAfterLogin();
+          resolve(api);
         }else{
           const rememberedName=savedGuestName();
           if(rememberedName){
@@ -169,7 +165,7 @@
             saveGuestName(api.nickname);setIdentity();
             await api.track('site_visit',null,{path:location.pathname});
             document.dispatchEvent(new CustomEvent('kashi:ready',{detail:{user:api.user,nickname:api.nickname}}));
-            resolve(api);returnAfterLogin();
+            resolve(api);
           }else{
             // Keep the guest gate on the page the player requested. Never bounce
             // game links back to the homepage; this avoids redirect loops and
