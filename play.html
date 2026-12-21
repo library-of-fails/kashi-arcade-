@@ -63,7 +63,7 @@ function cleanPath(path){const parts=[];for(const p of path.replace(/\\/g,'/').s
 async function loadHtml(blob){say('Opening HTML game…');const html=addScoreBridge(await blob.text());const frame=createFrame();frame.srcdoc=html;say('Game loaded.')}
 async function loadZip(blob){
  say('Opening ZIP game…');const zip=await JSZip.loadAsync(blob),names=Object.keys(zip.files).filter(n=>!zip.files[n].dir);
- const unsafeName=names.find(name=>{const normalized=name.replace(/\\\\/g,'/');return normalized.startsWith('/')||/^[a-zA-Z]:/.test(normalized)||normalized.split('/').some(part=>part==='..');});
+ const unsafeName=names.find(name=>{const normalized=name.split(String.fromCharCode(92)).join('/');return normalized.startsWith('/')||/^[a-zA-Z]:/.test(normalized)||normalized.split('/').some(part=>part==='..');});
  if(unsafeName)throw new Error('ZIP contains an unsafe file path.');
  const entry=names.find(n=>n.toLowerCase()==='index.html')||names.find(n=>n.toLowerCase().endsWith('/index.html'));
  if(!entry)throw new Error('ZIP must contain an index.html file.');
