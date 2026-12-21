@@ -137,13 +137,18 @@ const CFG={url:'https://peakkour-api.peakkour.workers.dev',online:true};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pscore=(l,t,c,d)=>Math.max(50,Math.round(800+l*150+c*20-d*40-t*4));
 function sdk(a){try{const s=window.CrazyGames&&window.CrazyGames.SDK;if(s)s.game[a]()}catch(e){}}
-async function api(path,body){const c=new AbortController(),t=setTimeout(()=>c.abort(),5000);try{const r=await fetch(CFG.url+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,signal:c.signal});if(!r.ok)throw 0;return await r.json()}finally{clearTimeout(t)}}
+async function api(path,body){const c=new AbortController(),t=setTimeout(()=>c.abort(),7000);try{const r=await fetch(CFG.url+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,signal:c.signal});let data={};try{data=await r.json()}catch(e){}if(!r.ok)throw new Error(data.error||'Server connection failed. Please try again.');return data}finally{clearTimeout(t)}}
 async function login(raw){
- let n=(raw||'').replace(/[^A-Za-z0-9 _-]/g,'').trim().slice(0,16);if(n.length<3)n='Guest'+(1000+Math.floor(Math.random()*9000));
- me={name:n,local:1};
- if(CFG.online)try{const r=await api('/api/guest',{name:n});me={id:r.id,token:r.token,name:r.name}}catch(e){}
- try{localStorage.setItem('pkc',JSON.stringify(me))}catch(e){}}
-async function ensure(){if(!me||me.local)await login(me?me.name:($('nm')?$('nm').value:''))}
+ const n=String(raw||'').trim().slice(0,16);
+ if(!/^[A-Za-z0-9 _-]{3,16}$/.test(n))throw new Error('Choose a username with 3–16 letters, numbers, spaces, _ or -.');
+ if(!CFG.online)throw new Error('Online login is unavailable.');
+ const r=await api('/api/guest',{name:n});
+ me={id:r.id,token:r.token,name:r.name};
+ try{localStorage.setItem('pkc',JSON.stringify(me))}catch(e){throw new Error('Your browser cannot save this login. Enable site storage and try again.')}
+ return me}
+async function ensure(){
+ if(me&&me.id&&me.token){const r=await api('/api/session',{id:me.id,token:me.token});me={id:r.id,token:me.token,name:r.name};try{localStorage.setItem('pkc',JSON.stringify(me))}catch(e){};return me}
+ return await login($('nm')?$('nm').value:'')}
 async function submit(){
  const pts=pscore(lvl,tm,coins,deaths);
  try{const o=JSON.parse(localStorage.getItem('pkv')||'{}');if(!o[lvl]||o[lvl]<pts){o[lvl]=pts;localStorage.setItem('pkv',JSON.stringify(o))}}catch(e){}
@@ -154,8 +159,8 @@ async function board(){
  try{const rows=await api('/api/leaderboard?limit=15');h=rows.length?rows.map((r,i)=>'<div class="lb'+(me&&r.name==me.name?' me':'')+'"><span>'+(i+1)+'. '+esc(r.name)+'</span><span>'+r.total+' pts · L'+r.best_level+'</span></div>').join(''):'No scores yet. Be the first!'}
  catch(e){let o={};try{o=JSON.parse(localStorage.getItem('pkv')||'{}')}catch(_){}const k=Object.keys(o);h='<div style="margin-bottom:6px;opacity:.8">Online board unavailable here. Your best scores:</div>'+(k.length?k.map(l=>'<div class="lb"><span>Level '+(+l+1)+'</span><span>'+o[l]+' pts</span></div>').join(''):'Clear a level to set one.')}
  const e=$('lbx');if(e)e.innerHTML=h}
-function menu(){st='menu';sdk('gameplayStop');const go0=async n=>{await ensure();start(n)},bs=[[best?'Continue: level '+(best+1):'Play',()=>go0(best)]];if(best)bs.push(['Start over',()=>go0(0),1]);bs.push(['Leaderboard',board,1]);if(me)bs.push(['Switch player',()=>{me=null;try{localStorage.removeItem('pkc')}catch(e){}menu()},1]);
- show('PEAKKOUR',(me?'Playing as <b>'+esc(me.name)+'</b>'+(me.local?' (offline)':''):'Pick a nickname to play as a guest:<input id="nm" maxlength="16" autocomplete="off" value="Guest'+(1000+Math.floor(Math.random()*9000))+'">')+'<br>Collect coins (half open the exit) and survive spikes, saws, fireballs and hidden traps. Tap jump on a wall to wall-jump; hold jump to go higher.',bs)}
+function menu(){st='menu';sdk('gameplayStop');const go0=async n=>{try{await ensure();start(n)}catch(e){const val=$('nm')?$('nm').value:'';show('Guest login',esc(e.message)+'<input id="nm" maxlength="16" autocomplete="off" value="'+esc(val)+'">',[['Try again',()=>go0(n)],['Back',menu,1]])}},bs=[[best?'Continue: level '+(best+1):'Play',()=>go0(best)]];if(best)bs.push(['Start over',()=>go0(0),1]);bs.push(['Leaderboard',board,1]);if(me)bs.push(['Switch player',()=>{me=null;try{localStorage.removeItem('pkc')}catch(e){}menu()},1]);
+ show('PEAKKOUR',(me?'Playing as <b>'+esc(me.name)+'</b>':'Pick a nickname to play as a guest:<input id="nm" maxlength="16" autocomplete="off" value="Guest'+(1000+Math.floor(Math.random()*9000))+'">')+'<br>Collect coins (half open the exit) and survive spikes, saws, fireballs and hidden traps. Tap jump on a wall to wall-jump; hold jump to go higher.',bs)}
 function pause(){if(st=='play'){st='pause';sdk('gameplayStop');show('Paused','',[['Resume',()=>{st='play';sdk('gameplayStart')}],['Restart level',()=>start(lvl),1],['Menu',menu,1]])}}
 function win(){
  st='win';sdk('gameplayStop');sh=.5;for(let i=0;i<110;i++)parts.push({x:goal.x+Math.random()*50-10,y:goal.y-80,vx:Math.random()*420-210,vy:-Math.random()*480-60,l:1.6+Math.random()*1.4,c:['#ffd23a','#e11d2e','#2f8fff','#4cff8a','#fff','#ff7ad9'][i%6]});beep(660,.15);setTimeout(()=>beep(990,.3),150);const r=coins/Math.max(1,COIN.length),s=1+(r>=.7?1:0)+(r>=.9&&deaths<4?1:0);
@@ -403,5 +408,7 @@ addEventListener('blur',()=>{K.l=K.r=K.j=0});
 function setMu(){$('mb').textContent=mu?'🔇':'🔊';if(mg)mg.gain.value=mu?0:.55;try{localStorage.setItem('pkm',mu)}catch(e){}}
 $('mb').addEventListener('pointerdown',e=>{e.preventDefault();mu^=1;setMu();musicStart()});
 addEventListener('pointerdown',musicStart,true);addEventListener('keydown',musicStart);
-setMu();menu();requestAnimationFrame(loop);
+setMu();
+(async()=>{if(me&&me.id&&me.token){try{const r=await api('/api/session',{id:me.id,token:me.token});me={id:r.id,token:me.token,name:r.name};localStorage.setItem('pkc',JSON.stringify(me))}catch(e){me=null;try{localStorage.removeItem('pkc')}catch(_){}}}else{me=null;try{localStorage.removeItem('pkc')}catch(_){}}menu()})();
+requestAnimationFrame(loop);
 </script></body></html>
