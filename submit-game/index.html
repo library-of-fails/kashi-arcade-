@@ -88,7 +88,7 @@ form.addEventListener("submit", async (event) => {
     return;
   }
 
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     message.textContent = "Enter a valid contact email address.";
     return;
   }
