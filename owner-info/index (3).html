@@ -137,7 +137,7 @@ const CFG={url:'https://peakkour-api.peakkour.workers.dev',online:true};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pscore=(l,t,c,d)=>Math.max(50,Math.round(800+l*150+c*20-d*40-t*4));
 function sdk(a){try{const s=window.CrazyGames&&window.CrazyGames.SDK;if(s)s.game[a]()}catch(e){}}
-async function api(path,body){const c=new AbortController(),t=setTimeout(()=>c.abort(),7000);try{const r=await fetch(CFG.url+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,signal:c.signal});let data={};try{data=await r.json()}catch(e){}if(!r.ok)throw new Error(data.error||'Server connection failed. Please try again.');return data}finally{clearTimeout(t)}}
+async function api(path,body){const c=new AbortController(),t=setTimeout(()=>c.abort(),7000);try{const r=await fetch(CFG.url+path,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,signal:c.signal});let data={};try{data=await r.json()}catch(e){}if(!r.ok){const err=new Error(data.error||'Server connection failed. Please try again.');err.status=r.status;throw err}return data}finally{clearTimeout(t)}}
 async function login(raw){
  const n=String(raw||'').trim().slice(0,16);
  if(!/^[A-Za-z0-9 _-]{3,16}$/.test(n))throw new Error('Choose a username with 3–16 letters, numbers, spaces, _ or -.');
@@ -147,7 +147,7 @@ async function login(raw){
  try{localStorage.setItem('pkc',JSON.stringify(me))}catch(e){throw new Error('Your browser cannot save this login. Enable site storage and try again.')}
  return me}
 async function ensure(){
- if(me&&me.id&&me.token){const r=await api('/api/session',{id:me.id,token:me.token});me={id:r.id,token:me.token,name:r.name};try{localStorage.setItem('pkc',JSON.stringify(me))}catch(e){};return me}
+ if(me&&me.id&&me.token){try{const r=await api('/api/session',{id:me.id,token:me.token});me={id:r.id,token:me.token,name:r.name};try{localStorage.setItem('pkc',JSON.stringify(me))}catch(e){};return me}catch(e){if([401,403,404].includes(e.status)){me=null;try{localStorage.removeItem('pkc')}catch(_){};return await login($('nm')?$('nm').value:'')}throw new Error('Your saved guest login is still stored, but the server cannot be reached right now. Check your connection and try again.')}}
  return await login($('nm')?$('nm').value:'')}
 async function submit(){
  const pts=pscore(lvl,tm,coins,deaths);
@@ -409,6 +409,6 @@ function setMu(){$('mb').textContent=mu?'🔇':'🔊';if(mg)mg.gain.value=mu?0:.
 $('mb').addEventListener('pointerdown',e=>{e.preventDefault();mu^=1;setMu();musicStart()});
 addEventListener('pointerdown',musicStart,true);addEventListener('keydown',musicStart);
 setMu();
-(async()=>{if(me&&me.id&&me.token){try{const r=await api('/api/session',{id:me.id,token:me.token});me={id:r.id,token:me.token,name:r.name};localStorage.setItem('pkc',JSON.stringify(me))}catch(e){me=null;try{localStorage.removeItem('pkc')}catch(_){}}}else{me=null;try{localStorage.removeItem('pkc')}catch(_){}}menu()})();
+(async()=>{if(me&&me.id&&me.token){try{const r=await api('/api/session',{id:me.id,token:me.token});me={id:r.id,token:me.token,name:r.name};try{localStorage.setItem('pkc',JSON.stringify(me))}catch(_){}}catch(e){if([401,403,404].includes(e.status)){me=null;try{localStorage.removeItem('pkc')}catch(_){}}}}else{me=null;try{localStorage.removeItem('pkc')}catch(_){}}menu()})();
 requestAnimationFrame(loop);
 </script></body></html>
