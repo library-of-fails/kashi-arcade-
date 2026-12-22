@@ -30,7 +30,7 @@ const statusBox=document.getElementById('status'),stage=document.getElementById(
 const client=window.KASHI_ARCADE.client;
 let currentUser=null,currentGameId=null,gameFrame=null;
 function say(s){statusBox.textContent=s}
-function createFrame(){stage.innerHTML='<iframe id="gameFrame" allow="fullscreen; autoplay; gamepad" referrerpolicy="no-referrer"></iframe>';gameFrame=document.getElementById('gameFrame');gameFrame.setAttribute('sandbox','allow-scripts allow-forms allow-pointer-lock');return gameFrame}
+function createFrame(){stage.innerHTML='<iframe id="gameFrame" allow="fullscreen; autoplay; gamepad" referrerpolicy="no-referrer"></iframe>';gameFrame=document.getElementById('gameFrame');gameFrame.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-pointer-lock');return gameFrame}
 function addScoreBridge(html){
  const bridge='<script>(function(){window.KASHI_ARCADE={submitScore:function(score){parent.postMessage({type:"KASHI_ARCADE_SCORE",score:Number(score)}, "*")},track:function(eventType,details){parent.postMessage({type:"KASHI_ARCADE_EVENT",eventType:eventType,details:details||{}}, "*")}}})();<\/script>';
  if(/<head[^>]*>/i.test(html))return html.replace(/<head[^>]*>/i,m=>m+bridge);
@@ -60,7 +60,19 @@ async function startGuest(){
 }
 function mime(path){const ext=path.split('.').pop().toLowerCase();return ({html:'text/html',htm:'text/html',js:'text/javascript',mjs:'text/javascript',css:'text/css',json:'application/json',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',svg:'image/svg+xml',mp3:'audio/mpeg',ogg:'audio/ogg',wav:'audio/wav',mp4:'video/mp4',webm:'video/webm',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',wasm:'application/wasm'})[ext]||'application/octet-stream'}
 function cleanPath(path){const parts=[];for(const p of path.replace(/\\/g,'/').split('/')){if(!p||p==='.')continue;if(p==='..')parts.pop();else parts.push(p)}return parts.join('/')}
-async function loadHtml(blob){say('Opening HTML game…');const html=addScoreBridge(await blob.text());const frame=createFrame();frame.srcdoc=html;say('Game loaded.')}
+async function loadHtml(path){
+  say('Preparing secure game link…');
+  // Serve standalone HTML from the private Storage origin rather than srcdoc.
+  // This gives games a real origin for module scripts, storage and browser APIs,
+  // while the sandbox keeps the uploaded game cross-origin from KASHI ARCADE.
+  const {data,error}=await client.storage.from('game-files').createSignedUrl(path,3600);
+  if(error)throw error;
+  if(!data||!data.signedUrl)throw new Error('Could not create a secure game link.');
+  const frame=createFrame();
+  frame.addEventListener('error',()=>say('The game file could not be opened. Check the uploaded HTML file.'),{once:true});
+  frame.src=data.signedUrl;
+  say('Game loaded. Tap the game screen to begin.');
+}
 async function loadZip(blob){
  say('Opening ZIP game…');const zip=await JSZip.loadAsync(blob),names=Object.keys(zip.files).filter(n=>!zip.files[n].dir);
  const unsafeName=names.find(name=>{const normalized=name.split(String.fromCharCode(92)).join('/');return normalized.startsWith('/')||/^[a-zA-Z]:/.test(normalized)||normalized.split('/').some(part=>part==='..');});
@@ -82,11 +94,13 @@ async function loadZip(blob){
   const {data:item,error}=await client.from('game_submissions').select('id,title,description,game_file_path,status').eq('id',id).eq('status','approved').single();
   if(error||!item)throw new Error('Game not found or not approved.');
   titleBox.textContent=item.title;await window.KASHI_ARCADE.track('game_launch',currentGameId,{title:item.title});await loadLeaderboard();
-  say('Downloading game…');const {data:blob,error:downloadError}=await client.storage.from('game-files').download(item.game_file_path);
-  if(downloadError)throw downloadError;
-  if(/\.html?$/i.test(item.game_file_path))await loadHtml(blob);
-  else if(/\.zip$/i.test(item.game_file_path))await loadZip(blob);
-  else throw new Error('Unsupported game file. Upload HTML or ZIP.');
+  if(/\.html?$/i.test(item.game_file_path))await loadHtml(item.game_file_path);
+  else if(/\.zip$/i.test(item.game_file_path)){
+    say('Downloading ZIP game…');
+    const {data:blob,error:downloadError}=await client.storage.from('game-files').download(item.game_file_path);
+    if(downloadError)throw downloadError;
+    await loadZip(blob);
+  }else throw new Error('Unsupported game file. Upload HTML or ZIP.');
  }catch(e){say('Could not load game: '+(e.message||'Unknown error'))}
 })();
 </script>
