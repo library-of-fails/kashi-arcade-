@@ -61,17 +61,29 @@ async function startGuest(){
 function mime(path){const ext=path.split('.').pop().toLowerCase();return ({html:'text/html',htm:'text/html',js:'text/javascript',mjs:'text/javascript',css:'text/css',json:'application/json',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',svg:'image/svg+xml',mp3:'audio/mpeg',ogg:'audio/ogg',wav:'audio/wav',mp4:'video/mp4',webm:'video/webm',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',wasm:'application/wasm'})[ext]||'application/octet-stream'}
 function cleanPath(path){const parts=[];for(const p of path.replace(/\\/g,'/').split('/')){if(!p||p==='.')continue;if(p==='..')parts.pop();else parts.push(p)}return parts.join('/')}
 async function loadHtml(path){
-  say('Preparing secure game link…');
-  // Serve standalone HTML from the private Storage origin rather than srcdoc.
-  // This gives games a real origin for module scripts, storage and browser APIs,
-  // while the sandbox keeps the uploaded game cross-origin from KASHI ARCADE.
-  const {data,error}=await client.storage.from('game-files').createSignedUrl(path,3600);
+  say('Preparing playable HTML game…');
+  // Download the private object, then explicitly serve it to the iframe as
+  // text/html. Some uploaded files are delivered as source text by browsers
+  // even when their Storage object exists; the Blob MIME forces HTML parsing.
+  const {data:blob,error}=await client.storage.from('game-files').download(path);
   if(error)throw error;
-  if(!data||!data.signedUrl)throw new Error('Could not create a secure game link.');
+  if(!blob)throw new Error('The uploaded game file is empty.');
+  const source=await blob.text();
+  if(!source.trim())throw new Error('The uploaded game file is empty.');
+  const {data:linkData,error:linkError}=await client.storage.from('game-files').createSignedUrl(path,3600);
+  if(linkError)throw linkError;
+  if(!linkData||!linkData.signedUrl)throw new Error('Could not create the game asset link.');
+  const base='<base href="'+linkData.signedUrl.replace(/"/g,'&quot;')+'">';
+  const html=/<head[^>]*>/i.test(source)
+    ? source.replace(/<head([^>]*)>/i,'<head$1>'+base)
+    : '<!doctype html><html><head>'+base+'</head><body>'+source+'</body></html>';
+  const playableBlob=new Blob([html],{type:'text/html;charset=utf-8'});
+  const playableUrl=URL.createObjectURL(playableBlob);
   const frame=createFrame();
-  frame.addEventListener('error',()=>say('The game file could not be opened. Check the uploaded HTML file.'),{once:true});
-  frame.src=data.signedUrl;
-  say('Game loaded. Tap the game screen to begin.');
+  // Keep the uploaded game isolated from the arcade page.
+  frame.setAttribute('sandbox','allow-scripts allow-forms allow-pointer-lock allow-popups allow-downloads allow-modals');
+  frame.addEventListener('load',()=>say('Game opened. Tap Play inside the game.'),{once:true});
+  frame.src=playableUrl;
 }
 async function loadZip(blob){
  say('Opening ZIP game…');const zip=await JSZip.loadAsync(blob),names=Object.keys(zip.files).filter(n=>!zip.files[n].dir);
