@@ -62,27 +62,14 @@ function mime(path){const ext=path.split('.').pop().toLowerCase();return ({html:
 function cleanPath(path){const parts=[];for(const p of path.replace(/\\/g,'/').split('/')){if(!p||p==='.')continue;if(p==='..')parts.pop();else parts.push(p)}return parts.join('/')}
 async function loadHtml(path){
   say('Preparing playable HTML game…');
-  // Download the private object, then explicitly serve it to the iframe as
-  // text/html. Some uploaded files are delivered as source text by browsers
-  // even when their Storage object exists; the Blob MIME forces HTML parsing.
-  const {data:blob,error}=await client.storage.from('game-files').download(path);
+  const {data:linkData,error}=await client.storage.from('game-files').createSignedUrl(path,3600);
   if(error)throw error;
-  if(!blob)throw new Error('The uploaded game file is empty.');
-  const source=await blob.text();
-  if(!source.trim())throw new Error('The uploaded game file is empty.');
-  const {data:linkData,error:linkError}=await client.storage.from('game-files').createSignedUrl(path,3600);
-  if(linkError)throw linkError;
-  if(!linkData||!linkData.signedUrl)throw new Error('Could not create the game asset link.');
-  const base='<base href="'+linkData.signedUrl.replace(/"/g,'&quot;')+'">';
-  const html=/<head[^>]*>/i.test(source)
-    ? source.replace(/<head([^>]*)>/i,'<head$1>'+base)
-    : '<!doctype html><html><head>'+base+'</head><body>'+source+'</body></html>';
+  if(!linkData||!linkData.signedUrl)throw new Error('Could not create the game link.');
   const frame=createFrame();
-  // srcdoc sends the downloaded source directly to the iframe's HTML parser.
-  // This avoids browsers treating a downloaded HTML Blob as a text document.
-  frame.setAttribute('sandbox','allow-scripts allow-forms allow-pointer-lock allow-popups allow-downloads allow-modals');
+  // The signed Supabase URL keeps untrusted game code on a separate origin
+  // while allowing normal HTML-game browser features such as localStorage.
   frame.addEventListener('load',()=>say('Game opened. Tap Play inside the game.'),{once:true});
-  frame.srcdoc=html;
+  frame.src=linkData.signedUrl;
 }
 async function loadZip(blob){
  say('Opening ZIP game…');const zip=await JSZip.loadAsync(blob),names=Object.keys(zip.files).filter(n=>!zip.files[n].dir);
