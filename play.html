@@ -30,9 +30,10 @@ const statusBox=document.getElementById('status'),stage=document.getElementById(
 const client=window.KASHI_ARCADE.client;
 let currentUser=null,currentGameId=null,gameFrame=null;
 function say(s){statusBox.textContent=s}
-function createFrame(){stage.innerHTML='<iframe id="gameFrame" allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write" referrerpolicy="no-referrer"></iframe>';gameFrame=document.getElementById('gameFrame');gameFrame.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-pointer-lock allow-popups allow-downloads allow-modals');return gameFrame}
+function createFrame(isolated){stage.innerHTML='<iframe id="gameFrame" allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write" referrerpolicy="no-referrer"></iframe>';gameFrame=document.getElementById('gameFrame');gameFrame.setAttribute('sandbox','allow-scripts '+(isolated?'':'allow-same-origin ')+'allow-forms allow-pointer-lock allow-popups allow-downloads allow-modals');return gameFrame}
+function bridgeScript(){return '<script>(function(){window.KASHI_ARCADE={submitScore:function(score){parent.postMessage({type:"KASHI_ARCADE_SCORE",score:Number(score)}, "*")},track:function(eventType,details){parent.postMessage({type:"KASHI_ARCADE_EVENT",eventType:eventType,details:details||{}}, "*")}}})();<\/script>'}
 function addScoreBridge(html){
- const bridge='<script>(function(){window.KASHI_ARCADE={submitScore:function(score){parent.postMessage({type:"KASHI_ARCADE_SCORE",score:Number(score)}, "*")},track:function(eventType,details){parent.postMessage({type:"KASHI_ARCADE_EVENT",eventType:eventType,details:details||{}}, "*")}}})();<\/script>';
+ const bridge=bridgeScript();
  if(/<head[^>]*>/i.test(html))return html.replace(/<head[^>]*>/i,m=>m+bridge);
  if(/<body[^>]*>/i.test(html))return html.replace(/<body[^>]*>/i,m=>m+bridge);
  return bridge+html;
@@ -60,16 +61,27 @@ async function startGuest(){
 }
 function mime(path){const ext=path.split('.').pop().toLowerCase();return ({html:'text/html',htm:'text/html',js:'text/javascript',mjs:'text/javascript',css:'text/css',json:'application/json',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',svg:'image/svg+xml',mp3:'audio/mpeg',ogg:'audio/ogg',wav:'audio/wav',mp4:'video/mp4',webm:'video/webm',woff:'font/woff',woff2:'font/woff2',ttf:'font/ttf',wasm:'application/wasm'})[ext]||'application/octet-stream'}
 function cleanPath(path){const parts=[];for(const p of path.replace(/\\/g,'/').split('/')){if(!p||p==='.')continue;if(p==='..')parts.pop();else parts.push(p)}return parts.join('/')}
+const STORAGE_SHIM='<script>(function(){function mk(){var d={};return{getItem:function(k){return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null},setItem:function(k,v){d[k]=String(v)},removeItem:function(k){delete d[k]},clear:function(){d={}},key:function(i){return Object.keys(d)[i]||null},get length(){return Object.keys(d).length}}}["localStorage","sessionStorage"].forEach(function(n){try{void window[n]}catch(e){try{Object.defineProperty(window,n,{value:mk(),configurable:true})}catch(_){}}})})();<\/script>';
+function addPrelude(html,extra){
+ if(/<head[^>]*>/i.test(html))return html.replace(/<head[^>]*>/i,m=>m+extra);
+ if(/<body[^>]*>/i.test(html))return html.replace(/<body[^>]*>/i,m=>m+extra);
+ return extra+html;
+}
 async function loadHtml(path){
-  say('Preparing playable HTML game…');
-  const {data:linkData,error}=await client.storage.from('game-files').createSignedUrl(path,3600);
+  say('Downloading your game…');
+  // Download the file and run it from a blob. Games served straight from Supabase
+  // storage can come back with headers that block their scripts, which shows the
+  // menu but nothing responds. The frame has no allow-same-origin, so game code
+  // cannot touch this site's own storage or sign-in session.
+  const {data:blob,error}=await client.storage.from('game-files').download(path);
   if(error)throw error;
-  if(!linkData||!linkData.signedUrl)throw new Error('Could not create the game link.');
-  const frame=createFrame();
-  // The signed Supabase URL keeps untrusted game code on a separate origin
-  // while allowing normal HTML-game browser features such as localStorage.
+  if(!blob)throw new Error('Could not download the game file.');
+  let html=await blob.text();
+  html=addPrelude(html,STORAGE_SHIM+bridgeScript());
+  const url=URL.createObjectURL(new Blob([html],{type:'text/html'}));
+  const frame=createFrame(true);
   frame.addEventListener('load',()=>say('Game opened. Tap Play inside the game.'),{once:true});
-  frame.src=linkData.signedUrl;
+  frame.src=url;
 }
 async function loadZip(blob){
  say('Opening ZIP game…');const zip=await JSZip.loadAsync(blob),names=Object.keys(zip.files).filter(n=>!zip.files[n].dir);
